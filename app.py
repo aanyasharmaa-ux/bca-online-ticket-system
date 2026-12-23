@@ -1,0 +1,186 @@
+"""Minimal Flask server connected to MySQL.
+
+Provides:
+- GET  /api/v1/health         -> checks MySQL connection
+- POST /api/v1/auth/register  -> registers a passenger or student in MySQL
+- POST /api/v1/auth/login     -> checks password and returns a signed JWT token
+- GET  /api/v1/me             -> returns the signed-in user (needs Bearer token)
+"""
+
+from datetime import UTC, datetime, timedelta
+import os
+import jwt
+import pymysql
+from dotenv import load_dotenv
+from flask import Flask, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
+
+load_dotenv()  # loads DB_* and SECRET_KEY values from .env into os.environ
+app = Flask(__name__)
+
+# Public signup only allows rider roles. Staff and admin accounts must be created separately.
+SELF_SIGNUP_ROLES = ("passenger", "student")
+TOKEN_SECONDS = 3600  # 1 hour
+
+
+def get_connection():
+    options = {
+        "host": os.environ["DB_HOST"],
+        "port": int(os.environ["DB_PORT"]),
+        "user": os.environ["DB_USER"],
+        "password": os.environ["DB_PASSWORD"],
+        "database": os.environ["DB_NAME"],
+        "charset": "utf8mb4",
+        "cursorclass": pymysql.cursors.DictCursor,  # returns rows as dicts
+    }
+    # Cloud MySQL servers (like TiDB Cloud) require an SSL certificate file.
+    ssl_ca = os.environ.get("DB_SSL_CA", "").strip()
+    if ssl_ca:
+        options["ssl"] = {"ca": ssl_ca}
+    return pymysql.connect(**options)
+
+
+def create_access_token(user_id, role):
+    now = datetime.now(UTC)
+    payload = {
+        "sub": str(user_id),  # JWT standard expects subject to be a string
+        "role": role,
+        "iat": now,
+        "exp": now + timedelta(seconds=TOKEN_SECONDS),
+    }
+    return jwt.encode(payload, os.environ["SECRET_KEY"], algorithm="HS256")
+
+
+def get_current_user():
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    token = header.removeprefix("Bearer ").strip()
+    try:
+        payload = jwt.decode(token, os.environ["SECRET_KEY"], algorithms=["HS256"])
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, full_name, email, role FROM users WHERE id = %s",
+                (user_id,),
+            )
+            return cur.fetchone()
+
+
+@app.get("/api/v1/health")
+def health():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+    return jsonify({"status": "ok"})
+
+
+@app.post("/api/v1/auth/register")
+def register():
+    body = request.get_json(silent=True) or {}
+
+    full_name = str(body.get("full_name") or "").strip()
+    email = str(body.get("email") or "").strip().lower()
+    password = str(body.get("password") or "")
+    role = str(body.get("role") or "passenger").strip().lower()
+
+    if not full_name or len(full_name) > 100:
+        return jsonify({"error": "full_name is required (max 100 characters)."}), 400
+    if not email or "@" not in email or len(email) > 150:
+        return jsonify({"error": "A valid email is required."}), 400
+    if len(password) < 8 or len(password) > 72:
+        return jsonify({"error": "password must be 8 to 72 characters."}), 400
+    if role not in SELF_SIGNUP_ROLES:
+        return jsonify({"error": "role must be 'passenger' or 'student'."}), 400
+
+    # Never save the real password; store a salted hash instead.
+    password_hash = generate_password_hash(password)
+
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                # %s placeholders protect against SQL injection.
+                cur.execute(
+                    """
+                    INSERT INTO users (full_name, email, password_hash, role)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (full_name, email, password_hash, role),
+                )
+                user_id = cur.lastrowid
+            conn.commit()
+    except pymysql.err.IntegrityError:
+        return jsonify({"error": "An account with this email already exists."}), 409
+
+    return (
+        jsonify(
+            {
+                "id": user_id,
+                "full_name": full_name,
+                "email": email,
+                "role": role,
+            }
+        ),
+        201,
+    )
+
+
+@app.post("/api/v1/auth/login")
+def login():
+    body = request.get_json(silent=True) or {}
+    email = str(body.get("email") or "").strip().lower()
+    password = str(body.get("password") or "")
+
+    if not email or not password:
+        return jsonify({"error": "email and password are required."}), 400
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, full_name, email, password_hash, role
+                FROM users
+                WHERE email = %s
+                """,
+                (email,),
+            )
+            user = cur.fetchone()
+
+    # Same message for unknown email or wrong password so attackers cannot guess accounts.
+    if not user or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Invalid email or password."}), 401
+
+    token = create_access_token(user["id"], user["role"])
+    return jsonify(
+        {
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": TOKEN_SECONDS,
+            "user": {
+                "id": user["id"],
+                "full_name": user["full_name"],
+                "email": user["email"],
+                "role": user["role"],
+            },
+        }
+    )
+
+
+@app.get("/api/v1/me")
+def me():
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Sign in required."}), 401
+    return jsonify(user)
+from stops import stops_bp
+app.register_blueprint(stops_bp)
+from buses import buses_bp
+app.register_blueprint(buses_bp)
+from routes import routes_bp
+app.register_blueprint(routes_bp)
+from trips import trips_bp
+app.register_blueprint(trips_bp)
