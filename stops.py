@@ -83,3 +83,55 @@ def create_stop():
         ),
         201,
     )
+@stops_bp.put("/api/v1/stops/<int:stop_id>")
+def update_stop(stop_id):
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Sign in required."}), 401
+    if user["role"] != "admin":
+        return jsonify({"error": "Only admins can edit stops."}), 403
+
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    name_hi = str(body.get("name_hi") or "").strip() or None
+    landmark = str(body.get("landmark") or "").strip() or None
+    is_active = bool(body.get("is_active", True))
+
+    if not name or len(name) > 100:
+        return jsonify({"error": "name is required (max 100 characters)."}), 400
+    try:
+        lat = float(body["lat"])
+        lng = float(body["lng"])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "Valid numeric lat and lng are required."}), 400
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return jsonify({"error": "lat must be -90..90 and lng must be -180..180."}), 400
+
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE stops
+                    SET name = %s, name_hi = %s, landmark = %s, lat = %s, lng = %s, is_active = %s
+                    WHERE id = %s
+                    """,
+                    (name, name_hi, landmark, lat, lng, is_active, stop_id),
+                )
+                if cur.rowcount == 0:
+                    return jsonify({"error": "Stop not found."}), 404
+            conn.commit()
+    except pymysql.err.IntegrityError:
+        return jsonify({"error": "Another stop already uses that name."}), 409
+
+    return jsonify(
+        {
+            "id": stop_id,
+            "name": name,
+            "name_hi": name_hi,
+            "landmark": landmark,
+            "lat": lat,
+            "lng": lng,
+            "is_active": is_active,
+        }
+    )

@@ -65,10 +65,14 @@ def get_current_user():
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, full_name, email, role FROM users WHERE id = %s",
+                "SELECT id, full_name, email, mobile, role, is_blocked FROM users WHERE id = %s",
                 (user_id,),
             )
-            return cur.fetchone()
+            user = cur.fetchone()
+    if not user or user["is_blocked"]:
+        return None
+    user["is_blocked"] = bool(user["is_blocked"])
+    return user
 
 
 @app.get("/api/v1/health")
@@ -142,7 +146,7 @@ def login():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, full_name, email, password_hash, role
+                SELECT id, full_name, email, mobile, password_hash, role, is_blocked
                 FROM users
                 WHERE email = %s
                 """,
@@ -153,6 +157,8 @@ def login():
     # Same message for unknown email or wrong password so attackers cannot guess accounts.
     if not user or not check_password_hash(user["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
+    if user["is_blocked"]:
+        return jsonify({"error": "Your account has been blocked by admin."}), 403
 
     token = create_access_token(user["id"], user["role"])
     return jsonify(
@@ -184,3 +190,11 @@ from routes import routes_bp
 app.register_blueprint(routes_bp)
 from trips import trips_bp
 app.register_blueprint(trips_bp)
+from bookings import bookings_bp
+app.register_blueprint(bookings_bp)
+from admin_users import admin_users_bp
+app.register_blueprint(admin_users_bp)
+from admin_reports import admin_reports_bp
+app.register_blueprint(admin_reports_bp)
+from passes import passes_bp
+app.register_blueprint(passes_bp)
