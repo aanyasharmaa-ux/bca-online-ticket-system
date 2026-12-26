@@ -77,7 +77,7 @@ def get_current_user():
 
 @app.get("/")
 def index():
-    return jsonify({"service": "TransitOS Backend", "status": "running", "health": "/api/v1/health"})
+    return app.send_static_file("index.html")
 
 
 @app.get("/api/v1/health")
