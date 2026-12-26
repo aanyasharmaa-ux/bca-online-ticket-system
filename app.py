@@ -75,6 +75,11 @@ def get_current_user():
     return user
 
 
+@app.get("/")
+def index():
+    return jsonify({"service": "TransitOS Backend", "status": "running", "health": "/api/v1/health"})
+
+
 @app.get("/api/v1/health")
 def health():
     with get_connection() as conn:
@@ -198,3 +203,6 @@ from admin_reports import admin_reports_bp
 app.register_blueprint(admin_reports_bp)
 from passes import passes_bp
 app.register_blueprint(passes_bp)
+
+if __name__ == "__main__":
+    app.run(debug=True, port=int(os.environ.get("PORT", 5000)))
