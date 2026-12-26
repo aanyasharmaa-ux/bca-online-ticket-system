@@ -1,13 +1,14 @@
-"""Trip and passenger search endpoints (one file = one job).
+"""Trip scheduling, live update/reassignment, and passenger search endpoints (one file = one job).
 
-- GET   /api/v1/trips               -> list trips (optional: date, route_id, status)
+- GET   /api/v1/trips               -> list trips (optional: date, route_id, status, conductor_id)
 - GET   /api/v1/trips/search        -> passenger search: from_stop_id, to_stop_id, date (+ filters)
-- POST  /api/v1/trips               -> admin-only: schedule a trip
+- POST  /api/v1/trips               -> admin-only: schedule & assign a trip
+- PUT   /api/v1/trips/<id>          -> admin-only: edit route, bus, conductor, driver, date, or time
 - PATCH /api/v1/trips/<id>/status   -> admin/assigned staff: start, complete, cancel, or report delay
 """
 
 from datetime import UTC, date, datetime
-import pymysql
+
 from flask import Blueprint, jsonify, request
 
 from app import get_connection, get_current_user
@@ -30,6 +31,39 @@ def parse_utc_datetime(raw):
     return dt
 
 
+def parse_optional_id(value):
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError
+    return int(value)
+
+
+def validate_trip_refs(cur, route_id, bus_id, driver_id, conductor_id):
+    cur.execute("SELECT is_active FROM routes WHERE id = %s", (route_id,))
+    route = cur.fetchone()
+    if not route or not route["is_active"]:
+        return jsonify({"error": "Active route not found."}), 404
+
+    cur.execute("SELECT status FROM buses WHERE id = %s", (bus_id,))
+    bus = cur.fetchone()
+    if not bus:
+        return jsonify({"error": "Bus not found."}), 404
+    if bus["status"] != "active":
+        return jsonify({"error": "Only active buses can be scheduled."}), 409
+
+    for user_id, needed_role in ((driver_id, "driver"), (conductor_id, "conductor")):
+        if user_id is None:
+            continue
+        cur.execute("SELECT role FROM users WHERE id = %s", (user_id,))
+        staff = cur.fetchone()
+        if not staff:
+            return jsonify({"error": f"{needed_role.capitalize()} not found."}), 404
+        if staff["role"] != needed_role:
+            return jsonify({"error": f"Selected user is not a {needed_role}."}), 400
+    return None
+
+
 @trips_bp.get("/api/v1/trips")
 def list_trips():
     where = []
@@ -48,6 +82,11 @@ def list_trips():
         where.append("t.route_id = %s")
         params.append(int(route_id))
 
+    conductor_id = request.args.get("conductor_id", "").strip()
+    if conductor_id.isdigit():
+        where.append("t.conductor_id = %s")
+        params.append(int(conductor_id))
+
     status = request.args.get("status", "").strip().lower()
     if status:
         if status not in VALID_STATUSES:
@@ -58,20 +97,22 @@ def list_trips():
     sql = """
         SELECT t.id, t.route_id, r.route_no, r.name AS route_name,
                t.bus_id, b.registration_no, b.name AS bus_name, b.bus_type, b.has_ac,
-               t.driver_id, t.conductor_id, t.trip_date, t.departure_time,
-               t.status, t.delay_min, t.delay_reason
+               t.driver_id, d.full_name AS driver_name,
+               t.conductor_id, c.full_name AS conductor_name,
+               t.trip_date, t.departure_time, t.status, t.delay_min, t.delay_reason
         FROM trips t
         JOIN routes r ON r.id = t.route_id
         JOIN buses b ON b.id = t.bus_id
+        LEFT JOIN users d ON d.id = t.driver_id
+        LEFT JOIN users c ON c.id = t.conductor_id
     """
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY t.departure_time, t.id"
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            rows = cur.fetchall()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        rows = cur.fetchall()
 
     for row in rows:
         row["trip_date"] = row["trip_date"].isoformat()
@@ -134,10 +175,9 @@ def search_trips():
         WHERE {" AND ".join(where)}
         ORDER BY {order_sql}
     """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            rows = cur.fetchall()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        rows = cur.fetchall()
 
     for row in rows:
         row["trip_date"] = row["trip_date"].isoformat()
@@ -157,44 +197,105 @@ def create_trip():
 
     body = request.get_json(silent=True) or {}
     try:
-        route_id = int(body["route_id"])
-        bus_id = int(body["bus_id"])
+        route_id = parse_optional_id(body["route_id"])
+        bus_id = parse_optional_id(body["bus_id"])
+        if route_id is None or bus_id is None:
+            raise ValueError
         trip_date = date.fromisoformat(str(body["trip_date"]))
         departure_time = parse_utc_datetime(body["departure_time"])
+        driver_id = parse_optional_id(body.get("driver_id"))
+        conductor_id = parse_optional_id(body.get("conductor_id"))
     except (KeyError, TypeError, ValueError):
-        return jsonify({"error": "route_id, bus_id, trip_date (YYYY-MM-DD), and departure_time (ISO UTC) are required."}), 400
+        return jsonify({"error": "Valid route_id, bus_id, trip_date (YYYY-MM-DD), and departure_time (ISO UTC) are required."}), 400
 
-    driver_id = body.get("driver_id")
-    conductor_id = body.get("conductor_id")
-    try:
-        driver_id = int(driver_id) if driver_id is not None else None
-        conductor_id = int(conductor_id) if conductor_id is not None else None
-    except (TypeError, ValueError):
-        return jsonify({"error": "driver_id and conductor_id must be integers or null."}), 400
+    with get_connection() as conn, conn.cursor() as cur:
+        err = validate_trip_refs(cur, route_id, bus_id, driver_id, conductor_id)
+        if err:
+            return err
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT status FROM buses WHERE id = %s", (bus_id,))
-            bus = cur.fetchone()
-            if not bus:
-                return jsonify({"error": "Bus not found."}), 404
-            if bus["status"] != "active":
-                return jsonify({"error": "Only active buses can be scheduled."}), 409
-
-            try:
-                cur.execute(
-                    """
-                    INSERT INTO trips (route_id, bus_id, driver_id, conductor_id, trip_date, departure_time)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    """,
-                    (route_id, bus_id, driver_id, conductor_id, trip_date, departure_time),
-                )
-                trip_id = cur.lastrowid
-            except pymysql.err.IntegrityError:
-                return jsonify({"error": "Invalid route_id, driver_id, or conductor_id."}), 400
+        cur.execute(
+            """
+            INSERT INTO trips (route_id, bus_id, driver_id, conductor_id, trip_date, departure_time)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (route_id, bus_id, driver_id, conductor_id, trip_date, departure_time),
+        )
+        trip_id = cur.lastrowid
         conn.commit()
 
-    return jsonify({"id": trip_id, "route_id": route_id, "bus_id": bus_id, "trip_date": trip_date.isoformat(), "departure_time": format_utc(departure_time), "status": "scheduled"}), 201
+    return (
+        jsonify(
+            {
+                "id": trip_id,
+                "route_id": route_id,
+                "bus_id": bus_id,
+                "driver_id": driver_id,
+                "conductor_id": conductor_id,
+                "trip_date": trip_date.isoformat(),
+                "departure_time": format_utc(departure_time),
+                "status": "scheduled",
+            }
+        ),
+        201,
+    )
+
+
+@trips_bp.put("/api/v1/trips/<int:trip_id>")
+def update_trip(trip_id):
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Sign in required."}), 401
+    if user["role"] != "admin":
+        return jsonify({"error": "Only admins can update trips."}), 403
+
+    body = request.get_json(silent=True) or {}
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, route_id, bus_id, driver_id, conductor_id, trip_date, departure_time, status FROM trips WHERE id = %s",
+            (trip_id,),
+        )
+        trip = cur.fetchone()
+        if not trip:
+            return jsonify({"error": "Trip not found."}), 404
+
+        try:
+            route_id = parse_optional_id(body.get("route_id", trip["route_id"]))
+            bus_id = parse_optional_id(body.get("bus_id", trip["bus_id"]))
+            if route_id is None or bus_id is None:
+                raise ValueError
+            driver_id = parse_optional_id(body["driver_id"]) if "driver_id" in body else trip["driver_id"]
+            conductor_id = parse_optional_id(body["conductor_id"]) if "conductor_id" in body else trip["conductor_id"]
+            trip_date = date.fromisoformat(str(body["trip_date"])) if "trip_date" in body else trip["trip_date"]
+            departure_time = parse_utc_datetime(body["departure_time"]) if "departure_time" in body else trip["departure_time"]
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid trip fields. Use YYYY-MM-DD for date and ISO UTC for departure_time."}), 400
+
+        err = validate_trip_refs(cur, route_id, bus_id, driver_id, conductor_id)
+        if err:
+            return err
+
+        cur.execute(
+            """
+            UPDATE trips
+            SET route_id = %s, bus_id = %s, driver_id = %s, conductor_id = %s, trip_date = %s, departure_time = %s
+            WHERE id = %s
+            """,
+            (route_id, bus_id, driver_id, conductor_id, trip_date, departure_time, trip_id),
+        )
+        conn.commit()
+
+    return jsonify(
+        {
+            "id": trip_id,
+            "route_id": route_id,
+            "bus_id": bus_id,
+            "driver_id": driver_id,
+            "conductor_id": conductor_id,
+            "trip_date": trip_date.isoformat(),
+            "departure_time": format_utc(departure_time),
+            "status": trip["status"],
+        }
+    )
 
 
 @trips_bp.patch("/api/v1/trips/<int:trip_id>/status")
@@ -206,32 +307,31 @@ def update_trip_status(trip_id):
         return jsonify({"error": "Not allowed."}), 403
 
     body = request.get_json(silent=True) or {}
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT status, driver_id, conductor_id, delay_min, delay_reason FROM trips WHERE id = %s", (trip_id,))
-            trip = cur.fetchone()
-            if not trip:
-                return jsonify({"error": "Trip not found."}), 404
-            if user["role"] != "admin" and user["id"] not in (trip["driver_id"], trip["conductor_id"]):
-                return jsonify({"error": "You are not assigned to this trip."}), 403
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status, driver_id, conductor_id, delay_min, delay_reason FROM trips WHERE id = %s", (trip_id,))
+        trip = cur.fetchone()
+        if not trip:
+            return jsonify({"error": "Trip not found."}), 404
+        if user["role"] != "admin" and user["id"] not in (trip["driver_id"], trip["conductor_id"]):
+            return jsonify({"error": "You are not assigned to this trip."}), 403
 
-            new_status = str(body.get("status") or trip["status"]).strip().lower()
-            if new_status not in VALID_STATUSES:
-                return jsonify({"error": f"status must be one of {VALID_STATUSES}."}), 400
-            if new_status == "cancelled" and user["role"] != "admin":
-                return jsonify({"error": "Only admins can cancel a trip."}), 403
+        new_status = str(body.get("status") or trip["status"]).strip().lower()
+        if new_status not in VALID_STATUSES:
+            return jsonify({"error": f"status must be one of {VALID_STATUSES}."}), 400
+        if new_status == "cancelled" and user["role"] != "admin":
+            return jsonify({"error": "Only admins can cancel a trip."}), 403
 
-            try:
-                delay_min = int(body.get("delay_min", trip["delay_min"]))
-            except (TypeError, ValueError):
-                return jsonify({"error": "delay_min must be a whole number."}), 400
-            if not (0 <= delay_min <= 240):
-                return jsonify({"error": "delay_min must be 0..240."}), 400
-            delay_reason = str(body["delay_reason"]).strip() if "delay_reason" in body and body["delay_reason"] else trip["delay_reason"]
+        try:
+            delay_min = int(body.get("delay_min", trip["delay_min"]))
+        except (TypeError, ValueError):
+            return jsonify({"error": "delay_min must be a whole number."}), 400
+        if not (0 <= delay_min <= 240):
+            return jsonify({"error": "delay_min must be 0..240."}), 400
+        delay_reason = str(body["delay_reason"]).strip() if "delay_reason" in body and body["delay_reason"] else trip["delay_reason"]
 
-            cur.execute(
-                "UPDATE trips SET status = %s, delay_min = %s, delay_reason = %s WHERE id = %s",
-                (new_status, delay_min, delay_reason, trip_id),
-            )
+        cur.execute(
+            "UPDATE trips SET status = %s, delay_min = %s, delay_reason = %s WHERE id = %s",
+            (new_status, delay_min, delay_reason, trip_id),
+        )
         conn.commit()
     return jsonify({"id": trip_id, "status": new_status, "delay_min": delay_min, "delay_reason": delay_reason})
