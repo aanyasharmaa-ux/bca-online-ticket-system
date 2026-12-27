@@ -9,13 +9,15 @@ Provides:
 
 from datetime import UTC, datetime, timedelta
 import os
+from pathlib import Path
+import ssl
 import jwt
 import pymysql
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-load_dotenv()  # loads DB_* and SECRET_KEY values from .env into os.environ
+load_dotenv(Path(__file__).with_name(".env"))  # loads DB_* and SECRET_KEY from .env into os.environ
 app = Flask(__name__)
 
 # Public signup only allows rider roles. Staff and admin accounts must be created separately.
@@ -24,20 +26,33 @@ TOKEN_SECONDS = 3600  # 1 hour
 
 
 def get_connection():
+    required = ("DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "SECRET_KEY")
+    missing = [key for key in required if not os.environ.get(key, "").strip()]
+    if missing:
+        raise RuntimeError(f"Missing .env settings: {', '.join(missing)}. Copy .env.example to .env.")
+
     options = {
-        "host": os.environ["DB_HOST"],
+        "host": os.environ["DB_HOST"].strip(),
         "port": int(os.environ["DB_PORT"]),
-        "user": os.environ["DB_USER"],
+        "user": os.environ["DB_USER"].strip(),
         "password": os.environ["DB_PASSWORD"],
-        "database": os.environ["DB_NAME"],
+        "database": os.environ["DB_NAME"].strip(),
         "charset": "utf8mb4",
         "cursorclass": pymysql.cursors.DictCursor,  # returns rows as dicts
     }
-    # Cloud MySQL servers (like TiDB Cloud) require an SSL certificate file.
+    # Use the CA file if present; otherwise use system SSL for TiDB Cloud.
     ssl_ca = os.environ.get("DB_SSL_CA", "").strip()
-    if ssl_ca:
+    if ssl_ca and os.path.exists(ssl_ca):
         options["ssl"] = {"ca": ssl_ca}
+    elif options["host"].endswith("tidbcloud.com"):
+        options["ssl"] = ssl.create_default_context()
     return pymysql.connect(**options)
+
+
+@app.errorhandler(RuntimeError)
+@app.errorhandler(pymysql.err.MySQLError)
+def handle_backend_error(err):
+    return jsonify({"error": str(err)}), 500
 
 
 def create_access_token(user_id, role):
@@ -203,6 +218,10 @@ from admin_reports import admin_reports_bp
 app.register_blueprint(admin_reports_bp)
 from passes import passes_bp
 app.register_blueprint(passes_bp)
+from assistant import assistant_bp
+app.register_blueprint(assistant_bp)
+from live_map import live_map_bp
+app.register_blueprint(live_map_bp)
 
 if __name__ == "__main__":
     app.run(debug=True, port=int(os.environ.get("PORT", 5000)))

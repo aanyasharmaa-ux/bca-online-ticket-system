@@ -69,11 +69,17 @@ async function renderPassengerSearch(stage, currentUser) {
                             <td>${item.has_ac ? "AC " : "Non-AC "}${item.has_wifi ? "· WiFi " : ""}${item.has_charging ? "· USB" : ""}</td>
                             <td>${item.travel_minutes} mins</td>
                             <td><strong>${formatRupees(item.fare_paise)}</strong></td>
-                            <td><button type="button" class="btn btn-primary btn-sm pick-seat-btn" data-idx="${idx}">Select Seat</button></td>
+                            <td>
+                                <button type="button" class="btn btn-primary btn-sm pick-seat-btn" data-idx="${idx}">Select Seat</button>
+                                <button type="button" class="btn btn-outline btn-sm map-trip-btn" data-id="${item.trip_id}">Track 🚌</button>
+                            </td>
                         </tr>`).join("")}</tbody>
                 </table></div>`;
             box.querySelectorAll(".pick-seat-btn").forEach((btn) => {
                 btn.onclick = () => openSeatBookingModal(items[Number(btn.dataset.idx)], currentUser, () => runSearch());
+            });
+            box.querySelectorAll(".map-trip-btn").forEach((btn) => {
+                btn.onclick = () => openLiveMapModal(Number(btn.dataset.id), currentUser);
             });
         } catch (err) {
             box.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
@@ -152,7 +158,10 @@ async function openSeatBookingModal(tripItem, currentUser, onBooked) {
                             `<div class="alert alert-ok">Booking <strong>${escapeHtml(created.booking_code)}</strong> confirmed · Seat #${created.seat_no} · ${formatRupees(created.fare_paise)}</div>
                              <label>Show this Ticket QR to Conductor:</label>
                              <div class="qr-box">${escapeHtml(qr.qr_text)}</div>
-                             <button type="button" class="btn btn-secondary" onclick="closeModal()">Done</button>`,
+                             <div style="display:flex; gap:8px;">
+                                 <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+                                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Done</button>
+                             </div>`,
                         );
                         if (onBooked) onBooked();
                     } catch (err) {
@@ -186,11 +195,15 @@ async function renderPassengerBookings(stage) {
                             <td>${statusBadge(b.status)}</td>
                             <td>
                                 ${b.status === "confirmed" || b.status === "boarded" ? `<button type="button" class="btn btn-primary btn-sm bk-qr-btn" data-id="${b.id}">QR Ticket</button>` : ""}
+                                <button type="button" class="btn btn-outline btn-sm bk-map-btn" data-trip="${b.trip_id}">Track 🚌</button>
                                 ${b.status === "confirmed" ? `<button type="button" class="btn btn-danger btn-sm bk-can-btn" data-id="${b.id}">Cancel</button>` : ""}
                             </td>
                         </tr>`).join("") || `<tr><td colspan="7" class="empty-box">No bookings yet. Search a bus to book your first ticket!</td></tr>`}</tbody>
                 </table></div>
             </div>`;
+        stage.querySelectorAll(".bk-map-btn").forEach((btn) => {
+            btn.onclick = () => openLiveMapModal(Number(btn.dataset.trip), { role: "passenger" });
+        });
         stage.querySelectorAll(".bk-qr-btn").forEach((btn) => {
             btn.onclick = async () => {
                 try {

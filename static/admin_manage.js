@@ -486,16 +486,96 @@ async function renderAdminReports(stage) {
     stage.innerHTML = `
         <div class="card">
             <div class="card-head">
+                <h3>Generate &amp; Save Periodic Reports</h3>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="sr-print" class="btn btn-outline btn-sm" onclick="window.print()">Print / Save PDF</button>
+                    <button type="button" id="sr-csv" class="btn btn-outline btn-sm">Download Saved Reports CSV</button>
+                </div>
+            </div>
+            <div id="sr-msg"></div>
+            <div class="toolbar">
+                <div>
+                    <label for="sr-type">Report Period</label>
+                    <select id="sr-type">
+                        <option value="daily">Daily Report</option>
+                        <option value="weekly">Weekly Report</option>
+                        <option value="monthly">Monthly Report</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="sr-ref-date">Reference Date</label>
+                    <input id="sr-ref-date" type="date" value="${todayIstDate()}">
+                </div>
+                <button type="button" id="sr-gen-btn" class="btn btn-primary">Generate &amp; Save Report</button>
+                <div>
+                    <label for="sr-filter">Show Saved</label>
+                    <select id="sr-filter">
+                        <option value="">All Saved</option>
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                    </select>
+                </div>
+            </div>
+            <div id="sr-body"><div class="empty-box">Loading saved reports...</div></div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
                 <h3>Occupancy &amp; Bookings Reports</h3>
                 <button type="button" id="rep-csv" class="btn btn-primary">Download Bookings CSV</button>
             </div>
             <div class="toolbar">
-                <div><label>Filter by Date</label><input id="rep-date" type="date"></div>
+                <div><label for="rep-date">Filter by Date</label><input id="rep-date" type="date"></div>
                 <button type="button" id="rep-load" class="btn btn-secondary">Load Reports</button>
             </div>
             <div id="rep-body"></div>
         </div>
     `;
+
+    async function downloadCsv(url, filename) {
+        try {
+            const resp = await apiRequest(url, { raw: true });
+            const blob = await resp.blob();
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(a.href);
+        } catch (err) {
+            window.alert(err.message);
+        }
+    }
+
+    async function loadSavedReports() {
+        const body = document.getElementById("sr-body");
+        const filterType = document.getElementById("sr-filter").value;
+        const qs = filterType ? `?report_type=${encodeURIComponent(filterType)}` : "";
+        try {
+            const res = await apiRequest(`/api/v1/admin/reports/saved${qs}`);
+            const rows = res.items || [];
+            body.innerHTML = `
+                <div class="table-wrap"><table>
+                    <thead>
+                        <tr><th>ID</th><th>Type</th><th>Period</th><th>Trips</th><th>Bookings</th><th>Cancelled</th><th>Revenue</th><th>Passes</th><th>Saved By &amp; Time</th></tr>
+                    </thead>
+                    <tbody>${rows.map((r) => `
+                        <tr>
+                            <td>#${r.id}</td>
+                            <td><span class="badge badge-info">${escapeHtml(r.report_type)}</span></td>
+                            <td>${escapeHtml(r.period_start)} → ${escapeHtml(r.period_end)}</td>
+                            <td>${r.total_trips}</td>
+                            <td>${r.total_bookings}</td>
+                            <td>${r.cancelled_bookings}</td>
+                            <td><strong>${formatRupees(r.total_revenue_paise)}</strong></td>
+                            <td>${r.passes_issued}</td>
+                            <td>${escapeHtml(r.generated_by_name)}<br><small>${formatIst(r.created_at)}</small></td>
+                        </tr>`).join("") || `<tr><td colspan="9" class="empty-box">No saved reports yet. Choose Daily, Weekly, or Monthly above and click <strong>Generate &amp; Save Report</strong>.</td></tr>`}</tbody>
+                </table></div>`;
+        } catch (err) {
+            body.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+        }
+    }
 
     async function loadReports() {
         const dt = document.getElementById("rep-date").value;
@@ -520,21 +600,34 @@ async function renderAdminReports(stage) {
         }
     }
 
-    document.getElementById("rep-load").onclick = loadReports;
-    document.getElementById("rep-csv").onclick = async () => {
+    document.getElementById("sr-gen-btn").onclick = async () => {
+        const msgBox = document.getElementById("sr-msg");
+        msgBox.innerHTML = "";
         try {
-            const dt = document.getElementById("rep-date").value;
-            const url = `/api/v1/admin/reports/bookings?format=csv${dt ? `&date=${encodeURIComponent(dt)}` : ""}`;
-            const resp = await apiRequest(url, { raw: true });
-            const blob = await resp.blob();
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = "bookings_report.csv";
-            a.click();
-            URL.revokeObjectURL(a.href);
+            const created = await apiRequest("/api/v1/admin/reports/generate", {
+                method: "POST",
+                body: {
+                    report_type: document.getElementById("sr-type").value,
+                    ref_date: document.getElementById("sr-ref-date").value,
+                },
+            });
+            msgBox.innerHTML = `<div class="alert alert-ok">Saved ${escapeHtml(created.report_type)} report #${created.id} (${escapeHtml(created.period_start)} → ${escapeHtml(created.period_end)}).</div>`;
+            loadSavedReports();
         } catch (err) {
-            window.alert(err.message);
+            msgBox.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
         }
     };
+    document.getElementById("sr-filter").onchange = loadSavedReports;
+    document.getElementById("sr-csv").onclick = () => {
+        const f = document.getElementById("sr-filter").value;
+        downloadCsv(`/api/v1/admin/reports/saved?format=csv${f ? `&report_type=${encodeURIComponent(f)}` : ""}`, "saved_reports.csv");
+    };
+    document.getElementById("rep-load").onclick = loadReports;
+    document.getElementById("rep-csv").onclick = () => {
+        const dt = document.getElementById("rep-date").value;
+        downloadCsv(`/api/v1/admin/reports/bookings?format=csv${dt ? `&date=${encodeURIComponent(dt)}` : ""}`, "bookings_report.csv");
+    };
+
+    loadSavedReports();
     loadReports();
 }

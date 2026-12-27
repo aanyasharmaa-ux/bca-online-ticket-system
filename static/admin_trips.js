@@ -159,6 +159,7 @@ function renderTripsTable(container, trips, reloadCallback) {
                 <td>${statusBadge(t.status)}${t.delay_min ? `<br><small>+${t.delay_min} min delay</small>` : ""}</td>
                 <td>
                     <button type="button" class="btn btn-primary btn-sm edit-trip-btn" data-id="${t.id}">Edit / Reassign</button>
+                    <button type="button" class="btn btn-outline btn-sm track-trip-btn" data-id="${t.id}">Map 🚌</button>
                     <button type="button" class="btn btn-outline btn-sm status-trip-btn" data-id="${t.id}">Status</button>
                 </td>
             </tr>
@@ -183,6 +184,9 @@ function renderTripsTable(container, trips, reloadCallback) {
     const byId = Object.fromEntries(trips.map((t) => [String(t.id), t]));
     container.querySelectorAll(".edit-trip-btn").forEach((btn) => {
         btn.onclick = () => openTripModal(byId[btn.dataset.id], reloadCallback);
+    });
+    container.querySelectorAll(".track-trip-btn").forEach((btn) => {
+        btn.onclick = () => openLiveMapModal(Number(btn.dataset.id), { role: "admin" });
     });
     container.querySelectorAll(".status-trip-btn").forEach((btn) => {
         btn.onclick = () => openTripStatusModal(byId[btn.dataset.id], reloadCallback);

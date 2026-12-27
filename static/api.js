@@ -107,8 +107,9 @@ function statusBadge(status) {
     return `<span class="badge badge-danger">${escapeHtml(s || "unknown")}</span>`;
 }
 
-function showModal(title, bodyHtml, onReady) {
+function showModal(title, bodyHtml, onReady, wide = false) {
     const backdrop = document.getElementById("modal-backdrop");
+    backdrop.querySelector(".modal-box").classList.toggle("wide", Boolean(wide));
     document.getElementById("modal-title").textContent = title;
     const bodyEl = document.getElementById("modal-body");
     bodyEl.innerHTML = bodyHtml;
@@ -117,6 +118,9 @@ function showModal(title, bodyHtml, onReady) {
 }
 
 function closeModal() {
+    if (typeof stopLiveMapPolling === "function") {
+        stopLiveMapPolling();
+    }
     document.getElementById("modal-backdrop").classList.add("hidden");
     document.getElementById("modal-body").innerHTML = "";
 }
