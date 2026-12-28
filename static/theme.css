@@ -515,40 +515,374 @@ td {
 .alert-ok { background: var(--success-bg); color: var(--success); }
 .empty-box { text-align: center; padding: 28px 16px; color: var(--muted); font-size: 14px; }
 
-/* Seat map */
-.seat-grid {
+/* Seat map & Bus Interior */
+.booking-layout {
     display: grid;
-    grid-template-columns: repeat(4, 54px);
-    gap: 10px;
-    margin: 14px 0;
+    grid-template-columns: minmax(270px, 320px) 1fr;
+    gap: 18px;
+    align-items: start;
 }
 
-.seat-btn {
-    height: 46px;
-    border-radius: 8px;
-    border: 2px solid var(--line);
-    background: var(--white);
-    font-weight: 700;
-    cursor: pointer;
-    color: var(--aubergine);
-}
-
-.seat-btn.women {
-    border-color: var(--marigold);
-    background: #FFF7E0;
-}
-
-.seat-btn.occupied {
+.bk-seat-pill {
     background: var(--ice-silver);
-    color: var(--muted);
-    cursor: not-allowed;
-    border-style: dashed;
+    color: var(--aubergine);
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    text-align: center;
+    margin-bottom: 10px;
 }
 
-.seat-btn.selected {
+.seat-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.legend-swatch {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.swatch-free { background: #DCFCE7; border: 2px solid #16A34A; }
+.swatch-booked { background: #FEE2E2; border: 2px solid #DC2626; }
+.swatch-picked { background: var(--marigold); border: 2px solid var(--aubergine); }
+
+.legend-w-badge {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
     background: var(--aubergine);
     color: var(--white);
-    border-color: var(--aubergine);
+    font-size: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bus-interior-shell {
+    background: #F4F6F9;
+    border: 3px solid var(--aubergine);
+    border-radius: 26px 26px 14px 14px;
+    padding: 10px 10px 12px;
+    box-shadow: inset 0 0 0 3px #FFFFFF, 0 8px 20px rgba(58, 15, 52, 0.12);
+}
+
+.bus-windshield {
+    background: linear-gradient(180deg, #3A0F34 0%, #571A4F 100%);
+    color: var(--white);
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    padding: 5px 8px;
+    border-radius: 16px 16px 6px 6px;
+    margin-bottom: 8px;
+    border-bottom: 3px solid var(--marigold);
+}
+
+.bus-cabin-front {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    border-bottom: 2px dashed var(--line);
+}
+
+.bus-entry-door {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--aubergine);
+    background: var(--ice-silver);
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+.bus-driver-cabin {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--aubergine);
+    background: #FFF7E0;
+    border: 1.5px solid var(--marigold);
+    padding: 3px 9px;
+    border-radius: 8px;
+}
+
+.bus-cabin-aisle-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 4px 6px;
+}
+
+.bus-cabin-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.bus-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.bus-pair {
+    display: grid;
+    grid-template-columns: repeat(2, 46px);
+    gap: 6px;
+}
+
+.bus-aisle {
+    flex: 1;
+    min-width: 24px;
+    height: 34px;
+    border-left: 1px dashed #CBD5E1;
+    border-right: 1px dashed #CBD5E1;
+    background: repeating-linear-gradient(180deg, transparent 0 6px, rgba(58, 15, 52, 0.04) 6px 12px);
+    border-radius: 4px;
+}
+
+.bus-back-bench {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+}
+
+.bus-seat-btn {
+    position: relative;
+    width: 100%;
+    height: 44px;
+    padding: 3px 4px 4px;
+    border-radius: 8px 8px 5px 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.seat-headrest {
+    width: 72%;
+    height: 5px;
+    border-radius: 3px;
+}
+
+.seat-cushion {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    flex: 1;
+}
+
+.seat-num {
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.seat-w-tag {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: var(--aubergine);
+    color: var(--white);
+    font-size: 8px;
+    font-weight: 800;
+    padding: 0 3px;
+    border-radius: 3px;
+    line-height: 12px;
+}
+
+.bus-seat-btn.available {
+    background: #DCFCE7;
+    border: 2px solid #16A34A;
+    color: #14532D;
+    box-shadow: inset 0 -3px 0 rgba(22, 163, 74, 0.25);
+}
+
+.bus-seat-btn.available .seat-headrest {
+    background: #16A34A;
+}
+
+.bus-seat-btn.available:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(22, 163, 74, 0.28);
+}
+
+.bus-seat-btn.booked {
+    background: #FEE2E2;
+    border: 2px solid #DC2626;
+    color: #991B1B;
+    box-shadow: inset 0 -3px 0 rgba(220, 38, 38, 0.25);
+    cursor: not-allowed;
+}
+
+.bus-seat-btn.booked .seat-headrest {
+    background: #DC2626;
+}
+
+.bus-seat-btn.selected {
+    background: var(--marigold);
+    border: 2.5px solid var(--aubergine);
+    color: var(--aubergine);
+    box-shadow: 0 0 0 2px rgba(234, 160, 0, 0.45);
+}
+
+.bus-seat-btn.selected .seat-headrest {
+    background: var(--aubergine);
+}
+
+.bus-rear-bumper {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--ice-silver);
+    padding: 4px;
+    border-radius: 6px;
+}
+
+.seat-empty-slot {
+    display: inline-block;
+    height: 44px;
+}
+
+/* Booking payment panel & Admin QR settings */
+.pay-section {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    margin-top: 6px;
+}
+
+.pay-method-tabs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.pay-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 10px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    background: var(--white);
+    cursor: pointer;
+    margin-bottom: 0;
+    font-weight: 400;
+}
+
+.pay-choice input {
+    width: auto;
+    margin-top: 3px;
+}
+
+.pay-choice small {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.pay-upi-panel,
+.pay-cod-panel {
+    background: #F8FAFC;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.pay-payee-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.pay-qr-center {
+    text-align: center;
+    margin: 8px 0;
+}
+
+.pay-qr-modal-img {
+    max-width: 170px;
+    max-height: 170px;
+    border-radius: 10px;
+    border: 2px solid var(--aubergine);
+    padding: 4px;
+    background: var(--white);
+}
+
+.upi-copy-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.pay-settings-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.pay-qr-admin-box {
+    background: #F8FAFC;
+    border: 1.5px dashed var(--aubergine);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+}
+
+.pay-qr-img {
+    max-width: 220px;
+    max-height: 220px;
+    border-radius: 10px;
+    border: 2px solid var(--line);
+    background: var(--white);
+    padding: 6px;
+}
+
+@media (max-width: 760px) {
+    .booking-layout, .pay-settings-grid { grid-template-columns: 1fr; }
 }
 
 /* Modal */

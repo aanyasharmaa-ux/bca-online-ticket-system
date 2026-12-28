@@ -148,10 +148,11 @@ def bookings_report():
     params = (filter_date,) if filter_date else ()
 
     sql = f"""
-        SELECT bk.id, bk.booking_code, bk.passenger_name, u.email AS account_email,
-               r.route_no, bu.registration_no, tr.trip_date, bk.seat_no,
+        SELECT bk.id, bk.booking_code, bk.passenger_name, bk.passenger_mobile, bk.passenger_email,
+               u.email AS account_email, r.route_no, bu.registration_no, tr.trip_date, bk.seat_no,
                fs.name AS from_stop, ts.name AS to_stop,
-               bk.fare_paise, bk.status, bk.created_at
+               bk.fare_paise, bk.payment_method, bk.payment_status, bk.payment_reference,
+               bk.status, bk.created_at
         FROM bookings bk
         JOIN users u ON u.id = bk.user_id
         JOIN trips tr ON tr.id = bk.trip_id
@@ -175,9 +176,10 @@ def bookings_report():
     if request.args.get("format", "").strip().lower() == "csv":
         buf = io.StringIO()
         headers = [
-            "id", "booking_code", "passenger_name", "account_email",
-            "route_no", "registration_no", "trip_date", "seat_no",
-            "from_stop", "to_stop", "fare_paise", "status", "created_at",
+            "id", "booking_code", "passenger_name", "passenger_mobile", "passenger_email",
+            "account_email", "route_no", "registration_no", "trip_date", "seat_no",
+            "from_stop", "to_stop", "fare_paise", "payment_method", "payment_status",
+            "payment_reference", "status", "created_at",
         ]
         writer = csv.DictWriter(buf, fieldnames=headers)
         writer.writeheader()

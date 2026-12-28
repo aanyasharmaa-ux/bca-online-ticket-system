@@ -620,8 +620,8 @@ async function renderAdminReports(stage) {
                 </table></div>
                 <h4 style="margin:8px 0; color:var(--aubergine);">Bookings (${bks.items.length})</h4>
                 <div class="table-wrap"><table>
-                    <thead><tr><th>Code</th><th>Passenger</th><th>Route</th><th>Seat</th><th>Segment</th><th>Fare</th><th>Status</th></tr></thead>
-                    <tbody>${bks.items.map((b) => `<tr><td>${escapeHtml(b.booking_code)}</td><td>${escapeHtml(b.passenger_name)}</td><td>${escapeHtml(b.route_no)}</td><td>#${b.seat_no}</td><td>${escapeHtml(b.from_stop)} → ${escapeHtml(b.to_stop)}</td><td>${formatRupees(b.fare_paise)}</td><td>${statusBadge(b.status)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty-box">No bookings yet.</td></tr>`}</tbody>
+                    <thead><tr><th>Code</th><th>Passenger</th><th>Route</th><th>Seat</th><th>Segment</th><th>Fare &amp; Payment</th><th>Status</th></tr></thead>
+                    <tbody>${bks.items.map((b) => `<tr><td>${escapeHtml(b.booking_code)}</td><td>${escapeHtml(b.passenger_name)}${b.passenger_mobile ? `<br><small>${escapeHtml(b.passenger_mobile)}</small>` : ""}</td><td>${escapeHtml(b.route_no)}</td><td>#${b.seat_no}</td><td>${escapeHtml(b.from_stop)} → ${escapeHtml(b.to_stop)}</td><td><strong>${formatRupees(b.fare_paise)}</strong> ${statusBadge(b.payment_status || "pending_verification")}<br><small>${b.payment_method === "cash_on_bus" ? "Cash on Bus" : `UPI: ${escapeHtml(b.payment_reference || "-")}`}</small></td><td>${statusBadge(b.status)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty-box">No bookings yet.</td></tr>`}</tbody>
                 </table></div>`;
         } catch (err) {
             body.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;

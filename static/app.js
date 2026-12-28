@@ -12,6 +12,7 @@ const ADMIN_TABS = [
     { key: "routes", label: "🗺️ Routes & Stops", sub: "Edit routes, stops, timings, and fares", render: renderAdminRoutes },
     { key: "users", label: "👥 Conductors & Users", sub: "View 50+ conductors, add staff, and block users", render: renderAdminUsers },
     { key: "passes", label: "🪪 Bus Passes", sub: "Approve pass applications and manage passes", render: renderAdminPasses },
+    { key: "payments", label: "💳 Payments & QR", sub: "Save Merchant UPI QR, toggle COD, and verify payments", render: renderAdminPayments },
     { key: "reports", label: "📑 Reports", sub: "Save Daily/Weekly/Monthly reports & CSV export", render: renderAdminReports },
 ];
 

@@ -229,3 +229,5 @@ else:
     app.register_blueprint(live_map_bp)
     from qr_verify import qr_verify_bp
     app.register_blueprint(qr_verify_bp)
+    from payments import payments_bp
+    app.register_blueprint(payments_bp)

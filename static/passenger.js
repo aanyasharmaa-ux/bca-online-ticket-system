@@ -90,54 +90,150 @@ async function renderPassengerSearch(stage, currentUser) {
     runSearch();
 }
 
+function buildPaymentBoxHtml(paySettings, farePaise) {
+    const codOption = paySettings.allow_cod
+        ? `<label class="pay-choice">
+               <input type="radio" name="bk-pay-method" value="cash_on_bus">
+               <span><strong>💵 Pay on Bus (COD)</strong><small>Reserve seat &amp; pay cash to conductor</small></span>
+           </label>`
+        : "";
+
+    const qrVisual = paySettings.qr_image_data
+        ? `<img src="${paySettings.qr_image_data}" alt="Scan UPI QR to pay" class="pay-qr-modal-img">`
+        : `<div class="empty-box" style="padding:14px; border:1px dashed var(--line); border-radius:10px;">
+               Merchant QR image not uploaded yet.<br>
+               <small>Admin can upload her QR photo in <strong>💳 Payments &amp; QR</strong>.</small>
+           </div>`;
+
+    const upiRow = paySettings.upi_id
+        ? `<div class="upi-copy-row">
+               <span>UPI ID: <strong id="bk-upi-text">${escapeHtml(paySettings.upi_id)}</strong></span>
+               <button type="button" id="bk-copy-upi" class="btn btn-outline btn-sm">Copy UPI ID</button>
+           </div>`
+        : "";
+
+    return `
+        <div class="pay-section">
+            <label style="margin-bottom:8px;">2. Payment Method &amp; Save Payment Details</label>
+            <div class="pay-method-tabs">
+                <label class="pay-choice">
+                    <input type="radio" name="bk-pay-method" value="upi_qr" checked>
+                    <span><strong>📱 Pay Online (UPI QR)</strong><small>Pay ${formatRupees(farePaise)} &amp; save UTR</small></span>
+                </label>
+                ${codOption}
+            </div>
+            <div id="bk-upi-panel" class="pay-upi-panel">
+                <div class="pay-payee-head">
+                    <strong>${escapeHtml(paySettings.payee_name || "TransitOS Smart Bus")}</strong>
+                    <span class="badge badge-info">Pay ${formatRupees(farePaise)}</span>
+                </div>
+                <p style="font-size:12px; color:var(--muted); margin:4px 0 8px;">${escapeHtml(paySettings.payment_note || "")}</p>
+                <div class="pay-qr-center">${qrVisual}</div>
+                ${upiRow}
+                <div class="form-group" style="margin-top:10px; margin-bottom:0;">
+                    <label for="bk-utr">UPI Transaction / UTR Reference No. *</label>
+                    <input id="bk-utr" type="text" required minlength="4" maxlength="80" placeholder="Enter 12-digit UTR / Ref ID after paying">
+                </div>
+            </div>
+            <div id="bk-cod-panel" class="pay-cod-panel hidden">
+                Reserve your seat now and pay <strong>${formatRupees(farePaise)}</strong> in cash to the bus conductor when boarding.
+            </div>
+        </div>
+    `;
+}
+
 async function openSeatBookingModal(tripItem, currentUser, onBooked) {
-    showModal(`Select Seat · ${tripItem.bus_name}`, `<p>Loading seat map...</p>`);
+    showModal(`Select Seat · ${tripItem.bus_name}`, `<p>Loading bus interior &amp; payment details...</p>`, null, true);
     try {
-        const seatData = await apiRequest(`/api/v1/trips/${tripItem.trip_id}/seats?from_seq=${tripItem.from_seq}&to_seq=${tripItem.to_seq}`);
+        const [seatData, paySettings] = await Promise.all([
+            apiRequest(`/api/v1/trips/${tripItem.trip_id}/seats?from_seq=${tripItem.from_seq}&to_seq=${tripItem.to_seq}`),
+            apiRequest("/api/v1/payment-settings"),
+        ]);
         let selectedSeat = null;
 
-        const seatsHtml = seatData.seats
-            .map((s) => {
-                const cls = s.status === "occupied" ? "occupied" : s.women_only ? "women" : "";
-                return `<button type="button" class="seat-btn ${cls}" data-seat="${s.seat_no}" ${s.status === "occupied" ? "disabled" : ""}>${s.seat_no}${s.women_only ? "W" : ""}</button>`;
-            })
-            .join("");
-
         showModal(
-            `Book Seat · ${tripItem.route_no} (${formatRupees(seatData.fare_paise)})`,
+            `Book Seat · ${tripItem.route_no} (${tripItem.bus_name} · ${formatRupees(seatData.fare_paise)})`,
             `
-            <p style="font-size:13px; color:var(--muted); margin-bottom:8px;">Seats marked <strong>W</strong> (1–4) are reserved for female passengers. Dashed seats are already booked.</p>
-            <div class="seat-grid">${seatsHtml}</div>
-            <div id="bk-msg"></div>
-            <form id="bk-form">
-                <div class="form-grid">
-                    <div class="form-group"><label>Passenger Name</label><input id="bk-name" type="text" required value="${escapeHtml(currentUser.full_name)}"></div>
-                    <div class="form-group"><label>Gender</label>
-                        <select id="bk-gender">
-                            <option value="female">Female</option>
-                            <option value="male">Male</option>
-                            <option value="other">Other</option>
-                        </select>
-                    </div>
+            <div class="booking-layout">
+                <div class="booking-bus-col">
+                    <div id="bk-seat-pill" class="bk-seat-pill">Click an available <strong>Green</strong> seat inside the bus</div>
+                    ${buildBusInteriorHtml(seatData)}
                 </div>
-                <button type="submit" id="bk-submit" class="btn btn-primary" style="width:100%; justify-content:center;">Confirm Booking (${formatRupees(seatData.fare_paise)})</button>
-            </form>
+                <div class="booking-form-col">
+                    <div id="bk-msg"></div>
+                    <form id="bk-form">
+                        <label style="margin-bottom:8px;">1. Passenger Details</label>
+                        <div class="form-grid">
+                            <div class="form-group"><label for="bk-name">Full Name *</label><input id="bk-name" type="text" required maxlength="100" value="${escapeHtml(currentUser.full_name)}"></div>
+                            <div class="form-group"><label for="bk-mobile">Mobile No. *</label><input id="bk-mobile" type="tel" required minlength="7" maxlength="20" placeholder="e.g. 9816012345"></div>
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group"><label for="bk-email">Email</label><input id="bk-email" type="email" maxlength="150" value="${escapeHtml(currentUser.email || "")}"></div>
+                            <div class="form-group"><label for="bk-age">Age (optional)</label><input id="bk-age" type="number" min="1" max="120" placeholder="e.g. 21"></div>
+                            <div class="form-group"><label for="bk-gender">Gender *</label>
+                                <select id="bk-gender">
+                                    <option value="female">Female</option>
+                                    <option value="male">Male</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="bk-note">Boarding Point / Note (optional)</label>
+                            <input id="bk-note" type="text" maxlength="160" placeholder="e.g. Boarding from Victory Tunnel stand">
+                        </div>
+                        ${buildPaymentBoxHtml(paySettings, seatData.fare_paise)}
+                        <button type="submit" id="bk-submit" class="btn btn-primary" style="width:100%; justify-content:center; margin-top:14px;">
+                            Confirm Booking &amp; Save Details (${formatRupees(seatData.fare_paise)})
+                        </button>
+                    </form>
+                </div>
+            </div>
             `,
             (bodyEl) => {
-                bodyEl.querySelectorAll(".seat-btn:not([disabled])").forEach((btn) => {
+                bodyEl.querySelectorAll(".bus-seat-btn.available").forEach((btn) => {
                     btn.onclick = () => {
-                        bodyEl.querySelectorAll(".seat-btn").forEach((b) => b.classList.remove("selected"));
+                        bodyEl.querySelectorAll(".bus-seat-btn").forEach((b) => b.classList.remove("selected"));
                         btn.classList.add("selected");
                         selectedSeat = Number(btn.dataset.seat);
+                        const wNote = btn.dataset.women === "1" ? " (Women Reserved 1–4)" : "";
+                        document.getElementById("bk-seat-pill").innerHTML = `Selected Seat: <strong>#${selectedSeat}${wNote}</strong> · Fare <strong>${formatRupees(seatData.fare_paise)}</strong>`;
                     };
                 });
+
+                const utrInput = document.getElementById("bk-utr");
+                const upiPanel = document.getElementById("bk-upi-panel");
+                const codPanel = document.getElementById("bk-cod-panel");
+                bodyEl.querySelectorAll('input[name="bk-pay-method"]').forEach((radio) => {
+                    radio.onchange = () => {
+                        const isUpi = radio.value === "upi_qr";
+                        upiPanel.classList.toggle("hidden", !isUpi);
+                        codPanel.classList.toggle("hidden", isUpi);
+                        utrInput.required = isUpi;
+                    };
+                });
+
+                const copyBtn = document.getElementById("bk-copy-upi");
+                if (copyBtn && paySettings.upi_id) {
+                    copyBtn.onclick = async () => {
+                        try {
+                            await navigator.clipboard.writeText(paySettings.upi_id);
+                            copyBtn.textContent = "Copied!";
+                            setTimeout(() => { copyBtn.textContent = "Copy UPI ID"; }, 1500);
+                        } catch {
+                            window.prompt("Copy UPI ID:", paySettings.upi_id);
+                        }
+                    };
+                }
+
                 document.getElementById("bk-form").onsubmit = async (event) => {
                     event.preventDefault();
                     const msgBox = document.getElementById("bk-msg");
                     if (!selectedSeat) {
-                        msgBox.innerHTML = `<div class="alert alert-error">Please click an available seat first.</div>`;
+                        msgBox.innerHTML = `<div class="alert alert-error">Please select a Green seat inside the bus interior first.</div>`;
                         return;
                     }
+                    const selectedMethod = bodyEl.querySelector('input[name="bk-pay-method"]:checked')?.value || "upi_qr";
                     const reqId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
                     try {
                         const created = await apiRequest("/api/v1/bookings", {
@@ -148,14 +244,27 @@ async function openSeatBookingModal(tripItem, currentUser, onBooked) {
                                 from_seq: tripItem.from_seq,
                                 to_seq: tripItem.to_seq,
                                 passenger_name: document.getElementById("bk-name").value.trim(),
+                                passenger_mobile: document.getElementById("bk-mobile").value.trim(),
+                                passenger_email: document.getElementById("bk-email").value.trim() || null,
+                                passenger_age: document.getElementById("bk-age").value ? Number(document.getElementById("bk-age").value) : null,
                                 passenger_gender: document.getElementById("bk-gender").value,
+                                boarding_note: document.getElementById("bk-note").value.trim() || null,
+                                payment_method: selectedMethod,
+                                payment_reference: selectedMethod === "upi_qr" ? utrInput.value.trim() : "Cash to Conductor",
                                 request_id: reqId,
                             },
                         });
                         const qr = await apiRequest(`/api/v1/bookings/${created.id}/qr`);
+                        const payText = created.payment_method === "cash_on_bus"
+                            ? "Pay on Bus (Cash to Conductor)"
+                            : `UPI QR (Ref: ${created.payment_reference || "-"})`;
                         showModal(
                             "Ticket Confirmed!",
                             `<div class="alert alert-ok">Booking <strong>${escapeHtml(created.booking_code)}</strong> confirmed · Seat #${created.seat_no} · ${formatRupees(created.fare_paise)}</div>
+                             <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+                                 <div><strong>Passenger:</strong> ${escapeHtml(created.passenger_name)} (${escapeHtml(created.passenger_mobile || "-")})</div>
+                                 <div style="margin-top:4px;"><strong>Payment:</strong> ${escapeHtml(payText)} · ${statusBadge(created.payment_status)}</div>
+                             </div>
                              <label>Show this Ticket QR to Conductor:</label>
                              <div class="qr-box">${escapeHtml(qr.qr_text)}</div>
                              <div style="display:flex; gap:8px;">
@@ -169,6 +278,7 @@ async function openSeatBookingModal(tripItem, currentUser, onBooked) {
                     }
                 };
             },
+            true,
         );
     } catch (err) {
         showModal("Seat Map Error", `<div class="alert alert-error">${escapeHtml(err.message)}</div>`);
@@ -184,14 +294,14 @@ async function renderPassengerBookings(stage) {
             <div class="card">
                 <div class="card-head"><h3>My Ticket Bookings (${items.length})</h3></div>
                 <div class="table-wrap"><table>
-                    <thead><tr><th>Code</th><th>Trip</th><th>Seat</th><th>Passenger</th><th>Fare</th><th>Status</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>Code</th><th>Route &amp; Stops</th><th>Seat</th><th>Passenger</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
                     <tbody>${items.map((b) => `
                         <tr>
                             <td><strong>${escapeHtml(b.booking_code)}</strong><br><small>${formatIst(b.created_at)}</small></td>
-                            <td>Trip #${b.trip_id} (Stops ${b.from_seq}→${b.to_seq})</td>
-                            <td>#${b.seat_no}</td>
-                            <td>${escapeHtml(b.passenger_name)}</td>
-                            <td>${formatRupees(b.fare_paise)}</td>
+                            <td><strong>${escapeHtml(b.route_no || ("Trip #" + b.trip_id))}</strong> (${escapeHtml(b.registration_no || "")})<br><small>${escapeHtml(b.from_stop || ("Stop " + b.from_seq))} → ${escapeHtml(b.to_stop || ("Stop " + b.to_seq))}</small></td>
+                            <td><strong>#${b.seat_no}</strong></td>
+                            <td>${escapeHtml(b.passenger_name)}${b.passenger_mobile ? `<br><small>📱 ${escapeHtml(b.passenger_mobile)}</small>` : ""}</td>
+                            <td><strong>${formatRupees(b.fare_paise)}</strong> · ${statusBadge(b.payment_status || "pending_verification")}<br><small>${b.payment_method === "cash_on_bus" ? "Cash on Bus" : `UPI Ref: ${escapeHtml(b.payment_reference || "-")}`}</small></td>
                             <td>${statusBadge(b.status)}</td>
                             <td>
                                 ${b.status === "confirmed" || b.status === "boarded" ? `<button type="button" class="btn btn-primary btn-sm bk-qr-btn" data-id="${b.id}">QR Ticket</button>` : ""}

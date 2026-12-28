@@ -98,13 +98,14 @@ function istToUtcIso(dateStr, timeStr) {
 
 function statusBadge(status) {
     const s = String(status || "").toLowerCase();
-    if (["active", "confirmed", "approved", "running", "completed", "boarded"].includes(s)) {
-        return `<span class="badge badge-ok">${escapeHtml(s)}</span>`;
+    const label = escapeHtml(s.replaceAll("_", " ") || "unknown");
+    if (["active", "confirmed", "approved", "running", "completed", "boarded", "paid"].includes(s)) {
+        return `<span class="badge badge-ok">${label}</span>`;
     }
-    if (["pending", "maintenance", "scheduled"].includes(s)) {
-        return `<span class="badge badge-warn">${escapeHtml(s)}</span>`;
+    if (["pending", "pending_verification", "pay_on_bus", "maintenance", "scheduled"].includes(s)) {
+        return `<span class="badge badge-warn">${label}</span>`;
     }
-    return `<span class="badge badge-danger">${escapeHtml(s || "unknown")}</span>`;
+    return `<span class="badge badge-danger">${label}</span>`;
 }
 
 function showModal(title, bodyHtml, onReady, wide = false) {
