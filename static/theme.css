@@ -98,7 +98,10 @@ body {
 .auth-card {
     background: var(--white);
     width: 100%;
+    max-width: 430px;
+    border-radius: 16px;
     padding: 32px;
+    box-shadow: 0 18px 40px rgba(58, 15, 52, 0.22);
     border-top: 6px solid var(--marigold);
 }
 

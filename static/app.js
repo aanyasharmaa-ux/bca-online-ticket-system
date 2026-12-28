@@ -1,4 +1,4 @@
-// Main TransitOS entry script: Main Landing page (Sign In/Register + Live Map + AI), session restore, and sidebar routing.
+// Main TransitOS entry script: Sign In / Create Account first page, session restore, and sidebar routing.
 // Used by static/index.html.
 
 let currentUser = null;
@@ -52,7 +52,7 @@ function switchView(tabKey) {
 function openPortal(user) {
     if (typeof stopLiveMapPolling === "function") stopLiveMapPolling();
     currentUser = user;
-    document.getElementById("landing-screen").classList.add("hidden");
+    document.getElementById("auth-screen").classList.add("hidden");
     document.getElementById("shell-screen").classList.remove("hidden");
     document.getElementById("chat-fab").classList.remove("hidden");
     document.getElementById("portal-label").textContent = user.role === "admin" ? "Admin Portal" : "Passenger Portal";
@@ -68,15 +68,14 @@ function openPortal(user) {
     switchView(tabs[0]?.key || "");
 }
 
-function showLandingScreen(messageHtml = "") {
+function showAuthScreen(messageHtml = "") {
     if (typeof stopLiveMapPolling === "function") stopLiveMapPolling();
     currentUser = null;
     document.getElementById("shell-screen").classList.add("hidden");
     document.getElementById("chat-fab").classList.add("hidden");
     document.getElementById("chat-panel").classList.add("hidden");
-    document.getElementById("landing-screen").classList.remove("hidden");
+    document.getElementById("auth-screen").classList.remove("hidden");
     document.getElementById("auth-message").innerHTML = messageHtml;
-    renderLiveMapView(document.getElementById("landing-map-host"), null);
 }
 
 function bindEvents() {
@@ -141,7 +140,7 @@ function bindEvents() {
 
     document.getElementById("logout-btn").onclick = () => {
         setToken("");
-        showLandingScreen();
+        showAuthScreen();
     };
     document.getElementById("modal-close").onclick = closeModal;
     document.getElementById("modal-backdrop").onclick = (event) => {
@@ -152,7 +151,7 @@ function bindEvents() {
 async function initApp() {
     bindEvents();
     if (!getToken()) {
-        showLandingScreen();
+        showAuthScreen();
         return;
     }
     try {
@@ -160,7 +159,7 @@ async function initApp() {
         openPortal(user);
     } catch {
         setToken("");
-        showLandingScreen();
+        showAuthScreen();
     }
 }
 
