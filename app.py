@@ -222,6 +222,8 @@ from assistant import assistant_bp
 app.register_blueprint(assistant_bp)
 from live_map import live_map_bp
 app.register_blueprint(live_map_bp)
+from qr_verify import qr_verify_bp
+app.register_blueprint(qr_verify_bp)
 
 if __name__ == "__main__":
     app.run(debug=True, port=int(os.environ.get("PORT", 5000)))

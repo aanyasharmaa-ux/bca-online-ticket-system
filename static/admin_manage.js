@@ -423,6 +423,17 @@ async function renderAdminPasses(stage) {
 
         stage.innerHTML = `
             <div class="card">
+                <div class="card-head"><h3>Scan / Verify TransitOS QR (Bus Pass or Ticket)</h3></div>
+                <div id="qr-verify-msg"></div>
+                <form id="qr-verify-form" class="toolbar" style="margin-bottom:0;">
+                    <div style="flex:1; min-width:260px;">
+                        <label for="qr-verify-input">Paste Scanned QR Code (ST1|P|... or ST1|B|...)</label>
+                        <input id="qr-verify-input" type="text" required placeholder="e.g. ST1|P|1|2026-12-28|...">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Verify QR</button>
+                </form>
+            </div>
+            <div class="card">
                 <div class="card-head"><h3>Pass Applications (${apps.length})</h3></div>
                 <div class="table-wrap"><table>
                     <thead><tr><th>ID</th><th>Applicant</th><th>Type</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead>
@@ -456,6 +467,23 @@ async function renderAdminPasses(stage) {
                 </table></div>
             </div>
         `;
+        document.getElementById("qr-verify-form").onsubmit = async (event) => {
+            event.preventDefault();
+            const msgBox = document.getElementById("qr-verify-msg");
+            msgBox.innerHTML = "";
+            try {
+                const res = await apiRequest("/api/v1/qr/verify", {
+                    method: "POST",
+                    body: { qr_text: document.getElementById("qr-verify-input").value.trim() },
+                });
+                const details = res.kind === "pass"
+                    ? `${escapeHtml(res.pass_code)} · ${escapeHtml(res.holder_name)} (${escapeHtml(res.pass_type)}, valid till ${escapeHtml(res.valid_to)})`
+                    : `${escapeHtml(res.booking_code)} · ${escapeHtml(res.passenger_name)} (Seat #${res.seat_no}, ${escapeHtml(res.from_stop)} → ${escapeHtml(res.to_stop)})`;
+                msgBox.innerHTML = `<div class="alert alert-ok">✅ ${escapeHtml(res.message)}: ${details}</div>`;
+            } catch (err) {
+                msgBox.innerHTML = `<div class="alert alert-error">❌ ${escapeHtml(err.message)}</div>`;
+            }
+        };
         stage.querySelectorAll(".pass-act").forEach((btn) => {
             btn.onclick = async () => {
                 const note = window.prompt(`Optional note for ${btn.dataset.act}:`, "") ?? "";
