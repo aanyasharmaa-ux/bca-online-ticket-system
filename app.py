@@ -202,28 +202,30 @@ def me():
     if not user:
         return jsonify({"error": "Sign in required."}), 401
     return jsonify(user)
-from stops import stops_bp
-app.register_blueprint(stops_bp)
-from buses import buses_bp
-app.register_blueprint(buses_bp)
-from routes import routes_bp
-app.register_blueprint(routes_bp)
-from trips import trips_bp
-app.register_blueprint(trips_bp)
-from bookings import bookings_bp
-app.register_blueprint(bookings_bp)
-from admin_users import admin_users_bp
-app.register_blueprint(admin_users_bp)
-from admin_reports import admin_reports_bp
-app.register_blueprint(admin_reports_bp)
-from passes import passes_bp
-app.register_blueprint(passes_bp)
-from assistant import assistant_bp
-app.register_blueprint(assistant_bp)
-from live_map import live_map_bp
-app.register_blueprint(live_map_bp)
-from qr_verify import qr_verify_bp
-app.register_blueprint(qr_verify_bp)
-
 if __name__ == "__main__":
-    app.run(debug=True, port=int(os.environ.get("PORT", 5000)))
+    from app import app as server_app
+
+    server_app.run(debug=True, port=int(os.environ.get("PORT", 5000)))
+else:
+    from stops import stops_bp
+    app.register_blueprint(stops_bp)
+    from buses import buses_bp
+    app.register_blueprint(buses_bp)
+    from routes import routes_bp
+    app.register_blueprint(routes_bp)
+    from trips import trips_bp
+    app.register_blueprint(trips_bp)
+    from bookings import bookings_bp
+    app.register_blueprint(bookings_bp)
+    from admin_users import admin_users_bp
+    app.register_blueprint(admin_users_bp)
+    from admin_reports import admin_reports_bp
+    app.register_blueprint(admin_reports_bp)
+    from passes import passes_bp
+    app.register_blueprint(passes_bp)
+    from assistant import assistant_bp
+    app.register_blueprint(assistant_bp)
+    from live_map import live_map_bp
+    app.register_blueprint(live_map_bp)
+    from qr_verify import qr_verify_bp
+    app.register_blueprint(qr_verify_bp)
