@@ -1,13 +1,11 @@
-// Floating Ask TransitOS AI help widget available on Auth, Admin, and Passenger screens.
+// Shared Ask TransitOS AI chat helper for both the main page card and portal floating widget.
 // Calls POST /api/v1/assistant/ask with the visitor's question.
 
-function initAssistantWidget() {
-    const fab = document.getElementById("chat-fab");
-    const panel = document.getElementById("chat-panel");
-    const closeBtn = document.getElementById("chat-close");
-    const messagesBox = document.getElementById("chat-messages");
-    const form = document.getElementById("chat-form");
-    const input = document.getElementById("chat-input");
+function bindChatBox({ messagesId, formId, inputId, chipSelector }) {
+    const messagesBox = document.getElementById(messagesId);
+    const form = document.getElementById(formId);
+    const input = document.getElementById(inputId);
+    if (!messagesBox || !form || !input) return;
 
     function appendMessage(role, text) {
         const bubble = document.createElement("div");
@@ -36,15 +34,7 @@ function initAssistantWidget() {
         messagesBox.scrollTop = messagesBox.scrollHeight;
     }
 
-    fab.onclick = () => {
-        panel.classList.toggle("hidden");
-        if (!panel.classList.contains("hidden")) {
-            input.focus();
-        }
-    };
-    closeBtn.onclick = () => panel.classList.add("hidden");
-
-    document.querySelectorAll(".chat-chip").forEach((chip) => {
+    document.querySelectorAll(chipSelector).forEach((chip) => {
         chip.onclick = () => sendQuestion(chip.dataset.q || chip.textContent);
     });
 
@@ -52,6 +42,34 @@ function initAssistantWidget() {
         event.preventDefault();
         sendQuestion(input.value);
     };
+}
+
+function initAssistantWidget() {
+    bindChatBox({
+        messagesId: "landing-chat-messages",
+        formId: "landing-chat-form",
+        inputId: "landing-chat-input",
+        chipSelector: ".landing-chip",
+    });
+    bindChatBox({
+        messagesId: "chat-messages",
+        formId: "chat-form",
+        inputId: "chat-input",
+        chipSelector: ".portal-chip",
+    });
+
+    const fab = document.getElementById("chat-fab");
+    const panel = document.getElementById("chat-panel");
+    const closeBtn = document.getElementById("chat-close");
+    if (!fab || !panel || !closeBtn) return;
+
+    fab.onclick = () => {
+        panel.classList.toggle("hidden");
+        if (!panel.classList.contains("hidden")) {
+            document.getElementById("chat-input")?.focus();
+        }
+    };
+    closeBtn.onclick = () => panel.classList.add("hidden");
 }
 
 initAssistantWidget();

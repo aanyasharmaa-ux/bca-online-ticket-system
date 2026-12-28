@@ -948,6 +948,38 @@ td {
 .tl-here .tl-dot { background: var(--marigold); color: var(--aubergine); }
 .tl-done .tl-dot { background: var(--success-bg); color: var(--success); }
 
+.landing-wrap {
+    max-width: 1320px;
+    margin: 20px auto 0;
+    padding: 0 20px;
+}
+
+.landing-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.landing-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.landing-chat-card {
+    background: var(--white);
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(58, 15, 52, 0.1);
+}
+
+@media (max-width: 960px) {
+    .landing-grid { grid-template-columns: 1fr; }
+    .landing-side { order: -1; }
+}
+
 @media print {
     .sidebar, .topbar, .chat-fab, .chat-panel, .home-nav, button { display: none !important; }
     .workspace { padding: 0; }

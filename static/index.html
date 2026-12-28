@@ -1,179 +1,118 @@
 <!DOCTYPE html>
-<!-- TransitOS main shell: Public Home page, Transport Auth screen, Admin/Passenger portal, and AI Help chat. -->
+<!-- TransitOS main shell: First page (Sign In/Register + Live Bus Map + AI Help) and Admin/Passenger portals. -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TransitOS — Smart Bus Portal</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-    <link rel="stylesheet" href="/static/theme.css?v=2">
+    <link rel="stylesheet" href="/static/theme.css?v=3">
 </head>
 <body>
-    <!-- 1. Public Home Page -->
-    <section id="home-screen" class="home-page">
+    <!-- 1. Main Page: Sign In / Create Account + Live Bus Map + Ask TransitOS AI -->
+    <section id="landing-screen" class="home-page">
         <header class="home-nav">
             <div class="home-brand">
                 <span class="bus-badge">🚌</span>
                 <div>
                     <div class="home-logo">Transit<span>OS</span></div>
-                    <small>Smart Bus Ticketing &amp; Fleet Control</small>
+                    <small>Live Bus Map · Sign In · AI Help</small>
                 </div>
             </div>
             <div class="home-nav-actions">
-                <button type="button" id="home-map-btn" class="btn btn-outline btn-sm">🗺️ Live Map</button>
-                <button type="button" id="home-ai-btn" class="btn btn-outline btn-sm">Ask AI Help</button>
-                <button type="button" id="home-register-btn" class="btn btn-outline btn-sm">Create Account</button>
-                <button type="button" id="home-login-btn" class="btn btn-primary btn-sm">Sign In</button>
+                <a href="#landing-map-host" class="btn btn-outline btn-sm" style="text-decoration:none;">🗺️ Live Bus Map</a>
+                <a href="#landing-chat-card" class="btn btn-primary btn-sm" style="text-decoration:none;">🤖 Ask AI</a>
             </div>
         </header>
 
-        <div class="home-container">
-            <div class="home-hero">
-                <div class="hero-copy">
-                    <span class="pill-tag">Shimla · Theog · Narkanda · Chopal</span>
-                    <h1>Smart Hill Bus Booking, Live Fleet &amp; Digital Passes</h1>
-                    <p>Search live buses across Himachal routes, book exact seats with Women-Only seat protection, generate QR tickets &amp; daily passes, and assign conductors in real time.</p>
-                    <div class="hero-btns">
-                        <button type="button" id="hero-login-btn" class="btn btn-primary">Sign In</button>
-                        <button type="button" id="hero-register-btn" class="btn btn-hero-outline">Book as Passenger</button>
-                        <button type="button" id="hero-map-btn" class="btn btn-hero-outline">🗺️ Live Bus Map</button>
-                        <button type="button" id="hero-ai-btn" class="btn btn-hero-outline">🤖 Ask Assistant</button>
-                    </div>
-                </div>
-                <div class="hero-art">
-                    <svg viewBox="0 0 360 210" class="bus-svg" aria-label="TransitOS Bus Illustration">
-                        <path d="M10 175 L80 95 L145 140 L225 75 L350 175 Z" fill="rgba(255,255,255,0.08)" />
-                        <rect x="20" y="168" width="320" height="8" rx="4" fill="#EAA000" opacity="0.4" />
-                        <path d="M40 162 Q180 155 320 162" stroke="#EAA000" stroke-width="2" stroke-dasharray="8 8" fill="none" />
-                        <!-- Bus body -->
-                        <rect x="52" y="54" width="248" height="96" rx="18" fill="#FFFFFF" />
-                        <rect x="52" y="114" width="248" height="14" fill="#EAA000" />
-                        <rect x="64" y="66" width="224" height="16" rx="6" fill="#3A0F34" />
-                        <text x="176" y="78" text-anchor="middle" fill="#EAA000" font-size="10" font-weight="800" font-family="Segoe UI, sans-serif">TRANSITOS EXPRESS</text>
-                        <!-- Windows -->
-                        <rect x="66" y="88" width="44" height="22" rx="4" fill="#DDE3E8" />
-                        <rect x="116" y="88" width="44" height="22" rx="4" fill="#DDE3E8" />
-                        <rect x="166" y="88" width="44" height="22" rx="4" fill="#DDE3E8" />
-                        <rect x="216" y="88" width="44" height="22" rx="4" fill="#DDE3E8" />
-                        <rect x="266" y="88" width="24" height="36" rx="4" fill="#3A0F34" opacity="0.88" />
-                        <!-- Headlight & wheels -->
-                        <circle cx="294" cy="138" r="5" fill="#EAA000" />
-                        <circle cx="106" cy="152" r="17" fill="#221A24" />
-                        <circle cx="106" cy="152" r="8" fill="#DDE3E8" />
-                        <circle cx="246" cy="152" r="17" fill="#221A24" />
-                        <circle cx="246" cy="152" r="8" fill="#DDE3E8" />
-                    </svg>
-                    <div class="route-ribbon">
-                        <span>ISBT Shimla</span><span>→</span><span>Theog</span><span>→</span><span>Narkanda</span><span>→</span><span>Chopal</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="feature-grid">
-                <div class="kpi-card">
-                    <div class="kpi-label">🚌 Live Fleet</div>
-                    <div class="kpi-value">Short to Long</div>
-                    <div class="kpi-sub">Electric, Ordinary, Deluxe &amp; Volvo buses</div>
-                </div>
-                <div class="kpi-card">
-                    <div class="kpi-label">🪑 Seat Selection</div>
-                    <div class="kpi-value">Women-Safe</div>
-                    <div class="kpi-sub">Interactive seat map with seats 1–4 reserved</div>
-                </div>
-                <div class="kpi-card">
-                    <div class="kpi-label">🪪 Smart Passes</div>
-                    <div class="kpi-value">4 Pass Plans</div>
-                    <div class="kpi-sub">Monthly, Quarterly, College Pass &amp; Green Card</div>
-                </div>
-                <div class="kpi-card">
-                    <div class="kpi-label">📊 Live Reports</div>
-                    <div class="kpi-value">Daily to Monthly</div>
-                    <div class="kpi-sub">Saved database summaries &amp; CSV exports</div>
-                </div>
-            </div>
-
-            <div class="card">
-                <div class="card-head">
-                    <h3>🚌 Live Active Routes &amp; Today's Buses</h3>
-                    <button type="button" id="home-book-btn" class="btn btn-primary btn-sm">Sign In to Book →</button>
-                </div>
-                <div id="home-live-grid"><div class="empty-box">Loading live routes from TiDB Cloud...</div></div>
-            </div>
-        </div>
-    </section>
-
-    <!-- 2. Split Transport Login & Sign-up screen -->
-    <section id="auth-screen" class="auth-wrap hidden">
-        <div class="auth-split">
-            <div class="auth-showcase">
-                <button type="button" id="back-home-btn" class="back-link">← Back to Home</button>
-                <div class="showcase-title">Transit<span>OS</span></div>
-                <p>One connected platform for Admin scheduling, Conductors, Passengers &amp; Students.</p>
-                <div class="showcase-list">
-                    <div>🚌 Dynamic conductor &amp; bus assignment</div>
-                    <div>🪑 Instant seat booking &amp; QR tickets</div>
-                    <div>🪪 Digital college &amp; green card passes</div>
-                    <div>🤖 Built-in AI assistant for instant help</div>
-                </div>
-                <div class="route-ribbon" style="margin-top:auto;">
-                    <span>Shimla</span><span>•</span><span>Theog</span><span>•</span><span>Narkanda</span><span>•</span><span>Chopal</span>
-                </div>
-            </div>
-
-            <div class="auth-card">
-                <div class="brand-title">Transit<span>OS</span></div>
-                <p class="brand-sub">Transport Management &amp; Online Ticketing</p>
-
-                <div class="tab-row">
-                    <button type="button" id="tab-login" class="tab-btn active">Sign In</button>
-                    <button type="button" id="tab-register" class="tab-btn">Create Account</button>
+        <div class="landing-wrap">
+            <div class="landing-grid">
+                <!-- Left (wide desktop): Live Bus Map + Traffic Status -->
+                <div id="landing-map-host" class="landing-map-col">
+                    <div class="card">Loading Live Bus Map...</div>
                 </div>
 
-                <div id="auth-message"></div>
+                <!-- Right: Sign In / Create Account + AI Help Chat -->
+                <div class="landing-side">
+                    <div class="auth-card" style="box-shadow: 0 8px 24px rgba(58,15,52,0.12);">
+                        <div class="brand-title">Transit<span>OS</span></div>
+                        <p class="brand-sub">Sign in or create a Passenger / Student account</p>
 
-                <form id="login-form">
-                    <div class="form-group">
-                        <label for="login-email">Email</label>
-                        <input id="login-email" type="email" required placeholder="you@example.com">
-                    </div>
-                    <div class="form-group">
-                        <label for="login-password">Password</label>
-                        <input id="login-password" type="password" required placeholder="Enter password">
-                    </div>
-                    <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
-                        Sign In
-                    </button>
-                </form>
+                        <div class="tab-row">
+                            <button type="button" id="tab-login" class="tab-btn active">Sign In</button>
+                            <button type="button" id="tab-register" class="tab-btn">Create Account</button>
+                        </div>
 
-                <form id="register-form" class="hidden">
-                    <div class="form-group">
-                        <label for="reg-name">Full Name</label>
-                        <input id="reg-name" type="text" required maxlength="100" placeholder="Your full name">
+                        <div id="auth-message"></div>
+
+                        <form id="login-form">
+                            <div class="form-group">
+                                <label for="login-email">Email</label>
+                                <input id="login-email" type="email" required placeholder="you@example.com">
+                            </div>
+                            <div class="form-group">
+                                <label for="login-password">Password</label>
+                                <input id="login-password" type="password" required placeholder="Enter password">
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
+                                Sign In
+                            </button>
+                        </form>
+
+                        <form id="register-form" class="hidden">
+                            <div class="form-group">
+                                <label for="reg-name">Full Name</label>
+                                <input id="reg-name" type="text" required maxlength="100" placeholder="Your full name">
+                            </div>
+                            <div class="form-group">
+                                <label for="reg-email">Email</label>
+                                <input id="reg-email" type="email" required maxlength="150" placeholder="you@example.com">
+                            </div>
+                            <div class="form-group">
+                                <label for="reg-role">Account Type</label>
+                                <select id="reg-role">
+                                    <option value="passenger">Passenger</option>
+                                    <option value="student">Student (College Pass)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="reg-password">Password (8+ characters)</label>
+                                <input id="reg-password" type="password" required minlength="8" maxlength="72">
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
+                                Register Account
+                            </button>
+                        </form>
                     </div>
-                    <div class="form-group">
-                        <label for="reg-email">Email</label>
-                        <input id="reg-email" type="email" required maxlength="150" placeholder="you@example.com">
+
+                    <!-- Embedded AI Assistant right on the main page -->
+                    <div id="landing-chat-card" class="landing-chat-card">
+                        <div class="chat-head">
+                            <div>
+                                <strong>🤖 Ask TransitOS AI</strong>
+                                <small>Ask about buses, ₹ fares, passes &amp; help</small>
+                            </div>
+                        </div>
+                        <div class="chat-chips">
+                            <button type="button" class="chat-chip landing-chip" data-q="Today's buses?">Today's buses?</button>
+                            <button type="button" class="chat-chip landing-chip" data-q="Fare from ISBT Shimla to Theog">Shimla → Theog fare?</button>
+                            <button type="button" class="chat-chip landing-chip" data-q="Bus pass types?">Bus passes?</button>
+                            <button type="button" class="chat-chip landing-chip" data-q="How to book a seat?">How to book?</button>
+                        </div>
+                        <div id="landing-chat-messages" class="chat-messages" style="height: 190px;">
+                            <div class="chat-msg bot">Hi! Ask me anything about TransitOS buses, ₹ fares, routes, passes, or booking help.</div>
+                        </div>
+                        <form id="landing-chat-form" class="chat-form">
+                            <input id="landing-chat-input" type="text" maxlength="300" required placeholder="Ask a question...">
+                            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+                        </form>
                     </div>
-                    <div class="form-group">
-                        <label for="reg-role">Account Type</label>
-                        <select id="reg-role">
-                            <option value="passenger">Passenger</option>
-                            <option value="student">Student (College Pass)</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="reg-password">Password (8+ characters)</label>
-                        <input id="reg-password" type="password" required minlength="8" maxlength="72">
-                    </div>
-                    <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
-                        Register Account
-                    </button>
-                </form>
+                </div>
             </div>
         </div>
     </section>
 
-    <!-- 3. Main Portal shell (hidden until signed in) -->
+    <!-- 2. Main Portal shell (hidden until signed in) -->
     <section id="shell-screen" class="shell hidden">
         <aside class="sidebar">
             <div class="sidebar-brand">
@@ -210,8 +149,8 @@
         </div>
     </div>
 
-    <!-- Floating Ask TransitOS AI Chat Widget -->
-    <button type="button" id="chat-fab" class="chat-fab">
+    <!-- Floating Ask TransitOS AI Chat Widget (shown inside portals after sign-in) -->
+    <button type="button" id="chat-fab" class="chat-fab hidden">
         <span class="user-dot"></span>
         <span>🤖 Ask TransitOS</span>
     </button>
@@ -224,10 +163,10 @@
             <button type="button" id="chat-close" class="modal-close">&times;</button>
         </div>
         <div class="chat-chips">
-            <button type="button" class="chat-chip" data-q="Today's buses?">Today's buses?</button>
-            <button type="button" class="chat-chip" data-q="Fare from ISBT Shimla to Theog">Shimla → Theog fare?</button>
-            <button type="button" class="chat-chip" data-q="Bus pass types?">Bus passes?</button>
-            <button type="button" class="chat-chip" data-q="How to book a seat?">How to book?</button>
+            <button type="button" class="chat-chip portal-chip" data-q="Today's buses?">Today's buses?</button>
+            <button type="button" class="chat-chip portal-chip" data-q="Fare from ISBT Shimla to Theog">Shimla → Theog fare?</button>
+            <button type="button" class="chat-chip portal-chip" data-q="Bus pass types?">Bus passes?</button>
+            <button type="button" class="chat-chip portal-chip" data-q="How to book a seat?">How to book?</button>
         </div>
         <div id="chat-messages" class="chat-messages">
             <div class="chat-msg bot">Hi! Ask me anything about TransitOS buses, today's timings, ₹ fares, passes, or seat booking.</div>
@@ -239,12 +178,12 @@
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-    <script src="/static/api.js?v=2"></script>
-    <script src="/static/admin_trips.js?v=2"></script>
-    <script src="/static/admin_manage.js?v=2"></script>
-    <script src="/static/passenger.js?v=2"></script>
-    <script src="/static/live_map.js?v=2"></script>
-    <script src="/static/assistant_ui.js?v=2"></script>
-    <script src="/static/app.js?v=2"></script>
+    <script src="/static/api.js?v=3"></script>
+    <script src="/static/admin_trips.js?v=3"></script>
+    <script src="/static/admin_manage.js?v=3"></script>
+    <script src="/static/passenger.js?v=3"></script>
+    <script src="/static/live_map.js?v=3"></script>
+    <script src="/static/assistant_ui.js?v=3"></script>
+    <script src="/static/app.js?v=3"></script>
 </body>
 </html>
