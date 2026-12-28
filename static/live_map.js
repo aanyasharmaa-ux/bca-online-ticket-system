@@ -3,6 +3,50 @@
 
 let liveMapPollTimer = null;
 let liveMapSession = 0;
+const roadPathCache = {};
+
+async function getRoadCoords(stops) {
+    const fallback = stops.map((s) => [s.lat, s.lng]);
+    if (stops.length < 2) return fallback;
+    const key = stops.map((s) => `${s.lng},${s.lat}`).join(";");
+    if (roadPathCache[key]) return roadPathCache[key];
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const url = `https://router.project-osrm.org/route/v1/driving/${key}?overview=full&geometries=geojson`;
+        const resp = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        const json = await resp.json();
+        const pts = json?.routes?.[0]?.geometry?.coordinates;
+        if (Array.isArray(pts) && pts.length >= 2) {
+            roadPathCache[key] = pts.map(([lng, lat]) => [lat, lng]);
+            return roadPathCache[key];
+        }
+    } catch {
+        // Fall back to stop coordinates if road routing is unavailable.
+    }
+    return fallback;
+}
+
+function buildBusPinHtml(routeNo, pulseColor) {
+    return `
+        <div class="bus-pin-outer">
+            <div class="bus-pulse" style="border-color:${pulseColor};"></div>
+            <div class="bus-svg-badge" title="Live Bus ${escapeHtml(routeNo)}">
+                <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+                    <rect x="5" y="4" width="22" height="20" rx="5" fill="#FFFFFF" stroke="#3A0F34" stroke-width="2"/>
+                    <rect x="7" y="7" width="18" height="7" rx="2" fill="#3A0F34"/>
+                    <rect x="5" y="16" width="22" height="3" fill="#EAA000"/>
+                    <circle cx="10" cy="21.5" r="1.8" fill="#EAA000"/>
+                    <circle cx="22" cy="21.5" r="1.8" fill="#EAA000"/>
+                    <circle cx="10" cy="26.5" r="2.2" fill="#221A24"/>
+                    <circle cx="22" cy="26.5" r="2.2" fill="#221A24"/>
+                </svg>
+            </div>
+            <span class="bus-pin-tag">${escapeHtml(routeNo)}</span>
+        </div>
+    `;
+}
 
 function stopLiveMapPolling() {
     liveMapSession += 1;
@@ -122,7 +166,7 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
     let busMarker = null;
     let stopMarkers = [];
 
-    function drawMap(data) {
+    async function drawMap(data) {
         if (mySession !== liveMapSession || !stage.isConnected || !document.getElementById("lm-map-box")) return;
         const { trip, live, stops } = data;
         const tMeta = getTrafficMeta(live.traffic_status);
@@ -184,34 +228,19 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
         stopMarkers.forEach((m) => leafletMap.removeLayer(m));
         stopMarkers = [];
 
-        const coords = stops.map((s) => [s.lat, s.lng]);
-        if (coords.length >= 2) {
-            routeLine = window.L.polyline(coords, { color: tMeta.color, weight: 6, opacity: 0.85 }).addTo(leafletMap);
-            if (!busMarker) {
-                leafletMap.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
-            }
+        const stopCoords = stops.map((s) => [s.lat, s.lng]);
+        if (stopCoords.length >= 2 && !busMarker) {
+            leafletMap.fitBounds(window.L.latLngBounds(stopCoords), { padding: [30, 30] });
         }
-
-        stops.forEach((s) => {
-            const marker = window.L.circleMarker([s.lat, s.lng], {
-                radius: 6,
-                color: "#3A0F34",
-                weight: 2,
-                fillColor: s.seq <= live.current_stop_seq ? "#EAA000" : "#FFFFFF",
-                fillOpacity: 1,
-            }).bindPopup(`<strong>${s.seq}. ${escapeHtml(s.name)}</strong><br>${escapeHtml(s.landmark || "")}`);
-            marker.addTo(leafletMap);
-            stopMarkers.push(marker);
-        });
 
         const busIcon = window.L.divIcon({
             className: "bus-map-pin-wrap",
-            html: `<div class="bus-map-pin">🚌 ${escapeHtml(trip.route_no)}</div>`,
-            iconSize: [86, 32],
-            iconAnchor: [43, 16],
+            html: buildBusPinHtml(trip.route_no, tMeta.color),
+            iconSize: [52, 56],
+            iconAnchor: [26, 22],
         });
         if (!busMarker) {
-            busMarker = window.L.marker([live.lat, live.lng], { icon: busIcon, zIndexOffset: 500 }).addTo(leafletMap);
+            busMarker = window.L.marker([live.lat, live.lng], { icon: busIcon, zIndexOffset: 700 }).addTo(leafletMap);
         } else {
             busMarker.setLatLng([live.lat, live.lng]);
             busMarker.setIcon(busIcon);
@@ -220,6 +249,39 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
         busMarker.bindPopup(
             `<strong>🚌 ${escapeHtml(trip.bus_name)} (${escapeHtml(trip.registration_no)})</strong><br>${tMeta.badge} ${tMeta.label}<br>Speed: ${live.speed_kmh} km/h · Next: ${escapeHtml(live.next_stop_name)}`,
         );
+
+        const roadCoords = await getRoadCoords(stops);
+        if (mySession !== liveMapSession || !stage.isConnected || !document.getElementById("lm-map-box")) return;
+
+        if (routeLine) leafletMap.removeLayer(routeLine);
+        stopMarkers.forEach((m) => leafletMap.removeLayer(m));
+        stopMarkers = [];
+
+        if (roadCoords.length >= 2) {
+            routeLine = window.L.polyline(roadCoords, {
+                color: tMeta.color,
+                weight: 3.5,
+                opacity: 0.9,
+                lineCap: "round",
+                lineJoin: "round",
+            }).addTo(leafletMap);
+        }
+
+        stops.forEach((s) => {
+            const isEnd = s.seq === 1 || s.seq === stops.length;
+            const marker = window.L.circleMarker([s.lat, s.lng], {
+                radius: isEnd ? 6 : 4.5,
+                color: "#FFFFFF",
+                weight: 2,
+                fillColor: s.seq <= live.current_stop_seq ? "#EAA000" : "#3A0F34",
+                fillOpacity: 1,
+            })
+                .bindTooltip(`${s.seq}. ${escapeHtml(s.name)}`, { direction: "top" })
+                .bindPopup(`<strong>${s.seq}. ${escapeHtml(s.name)}</strong><br>${escapeHtml(s.landmark || "")}`);
+            marker.addTo(leafletMap);
+            marker.bringToFront();
+            stopMarkers.push(marker);
+        });
     }
 
     function scheduleNextPoll() {
@@ -239,7 +301,7 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
             if (mySession !== liveMapSession || !stage.isConnected || !document.getElementById("lm-map-box")) {
                 return;
             }
-            drawMap(data);
+            await drawMap(data);
         } catch (err) {
             const banner = document.getElementById("lm-traffic-banner");
             if (mySession === liveMapSession && banner) {
@@ -264,7 +326,7 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
                 },
             });
             if (mySession === liveMapSession && stage.isConnected && document.getElementById("lm-map-box")) {
-                drawMap(updated);
+                await drawMap(updated);
             }
         } catch (err) {
             if (mySession === liveMapSession && msgBox) {
@@ -288,7 +350,7 @@ async function renderLiveMapView(stage, currentUser, preferredTripId = null) {
     }
 
     if (prefetchedLive && prefetchedLive.trip?.id === activeId) {
-        drawMap(prefetchedLive);
+        await drawMap(prefetchedLive);
         scheduleNextPoll();
     } else {
         await loadLive();
