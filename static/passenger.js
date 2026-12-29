@@ -266,7 +266,10 @@ async function openSeatBookingModal(tripItem, currentUser, onBooked) {
                                  <div style="margin-top:4px;"><strong>Payment:</strong> ${escapeHtml(payText)} · ${statusBadge(created.payment_status)}</div>
                              </div>
                              <label>Show this Ticket QR to Conductor:</label>
-                             <div class="qr-box">${escapeHtml(qr.qr_text)}</div>
+                             <div class="qr-card-center">
+                                 ${renderQrSvgHtml(qr.qr_text)}
+                                 <div class="qr-box">${escapeHtml(qr.qr_text)}</div>
+                             </div>
                              <div style="display:flex; gap:8px;">
                                  <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
                                  <button type="button" class="btn btn-secondary" onclick="closeModal()">Done</button>
@@ -318,7 +321,18 @@ async function renderPassengerBookings(stage) {
             btn.onclick = async () => {
                 try {
                     const qr = await apiRequest(`/api/v1/bookings/${btn.dataset.id}/qr`);
-                    showModal(`Ticket QR · ${qr.booking_code}`, `<div class="qr-box">${escapeHtml(qr.qr_text)}</div>`);
+                    showModal(
+                        `Ticket QR · ${qr.booking_code}`,
+                        `<div class="qr-card-center">
+                            <p style="font-size:13px; color:var(--muted); margin-bottom:10px;">Show this scannable QR to the conductor when boarding.</p>
+                            ${renderQrSvgHtml(qr.qr_text)}
+                            <div class="qr-box">${escapeHtml(qr.qr_text)}</div>
+                        </div>
+                        <div style="display:flex; gap:8px; justify-content:center;">
+                            <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+                        </div>`,
+                    );
                 } catch (err) {
                     window.alert(err.message);
                 }
@@ -340,6 +354,38 @@ async function renderPassengerBookings(stage) {
     }
 }
 
+function buildPassQrModalHtml(qr) {
+    const routeLabel = qr.route_no ? `${qr.route_no} — ${qr.route_name || ""}` : "All Routes";
+    return `
+        <div class="digital-pass-modal">
+            <div class="pass-id-head">
+                <div>
+                    <small>TransitOS Digital Bus Pass</small>
+                    <h4>${escapeHtml(qr.holder_name || "Pass Holder")}</h4>
+                </div>
+                <span class="badge badge-ok">${escapeHtml((qr.pass_type || "pass").replaceAll("_", " "))}</span>
+            </div>
+            <div class="qr-card-center" style="margin:12px 0;">
+                ${renderQrSvgHtml(qr.qr_text)}
+                <div class="qr-box" style="margin-top:10px;">${escapeHtml(qr.qr_text)}</div>
+            </div>
+            <div class="pass-meta-grid">
+                <div><small>Pass Code</small><strong>${escapeHtml(qr.pass_code)}</strong></div>
+                <div><small>Active Date</small><strong>${escapeHtml(qr.valid_date)}</strong></div>
+                <div><small>Route</small><strong>${escapeHtml(routeLabel)}</strong></div>
+                <div><small>Valid Till</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
+            </div>
+            <p style="font-size:12px; color:var(--muted); margin:10px 0 12px; text-align:center;">
+                Daily security QR auto-refreshes each day. Show this QR to the conductor to scan &amp; verify.
+            </p>
+            <div style="display:flex; gap:8px; justify-content:center;">
+                <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Done</button>
+            </div>
+        </div>
+    `;
+}
+
 async function renderPassengerPasses(stage) {
     stage.innerHTML = `<div class="card">Loading bus passes...</div>`;
     try {
@@ -352,7 +398,59 @@ async function renderPassengerPasses(stage) {
         const apps = appsRes.applications || [];
         const passes = passesRes.passes || [];
 
+        const todayStr = todayIstDate();
+        const activeToday = passes.filter((p) => p.status === "active" && p.valid_from <= todayStr && todayStr <= p.valid_to);
+        const dailyQrs = await Promise.all(
+            activeToday.map((p) => apiRequest(`/api/v1/passes/${p.id}/qr`).catch(() => null)),
+        );
+        const validCards = dailyQrs.filter(Boolean);
+
+        const digitalCardsHtml = validCards.length
+            ? `<div class="digital-pass-grid">${validCards.map((qr) => `
+                <div class="digital-pass-card">
+                    <div class="pass-id-head">
+                        <div>
+                            <small>TransitOS Scannable Pass QR</small>
+                            <h4>${escapeHtml(qr.holder_name || "Pass Holder")}</h4>
+                        </div>
+                        <span class="badge badge-ok">${escapeHtml((qr.pass_type || "pass").replaceAll("_", " "))}</span>
+                    </div>
+                    <div class="qr-card-center" style="margin:10px 0;">
+                        ${renderQrSvgHtml(qr.qr_text)}
+                    </div>
+                    <div class="pass-meta-grid">
+                        <div><small>Pass Code</small><strong>${escapeHtml(qr.pass_code)}</strong></div>
+                        <div><small>Today's Date</small><strong>${escapeHtml(qr.valid_date)}</strong></div>
+                        <div><small>Route</small><strong>${escapeHtml(qr.route_no || "All Routes")}</strong></div>
+                        <div><small>Valid Till</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
+                    </div>
+                    <div class="qr-box" style="font-size:11px; padding:8px 10px;">${escapeHtml(qr.qr_text)}</div>
+                    <button type="button" class="btn btn-primary pass-qr-btn" data-id="${qr.pass_id}" style="width:100%; justify-content:center;">Full Screen / Print Pass QR</button>
+                </div>`).join("")}</div>`
+            : `<div class="empty-box">No active pass for today yet. Apply below and get Admin approval to unlock your daily Bus Pass QR.</div>`;
+
         stage.innerHTML = `
+            <div class="card">
+                <div class="card-head">
+                    <h3>🪪 Show My Bus Pass QR to Conductor</h3>
+                    <small style="color:var(--muted);">Auto-generated daily QR ready for conductor scan</small>
+                </div>
+                ${digitalCardsHtml}
+            </div>
+            <div class="card">
+                <div class="card-head"><h3>My Active &amp; Issued Passes (${passes.length})</h3></div>
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Code</th><th>Type</th><th>Valid Dates</th><th>Status</th><th>Daily QR</th></tr></thead>
+                    <tbody>${passes.map((p) => `
+                        <tr>
+                            <td><strong>${escapeHtml(p.pass_code)}</strong></td>
+                            <td>${escapeHtml(p.pass_type)}</td>
+                            <td>${escapeHtml(p.valid_from)} → ${escapeHtml(p.valid_to)}</td>
+                            <td>${statusBadge(p.status)}</td>
+                            <td>${p.status === "active" ? `<button type="button" class="btn btn-primary btn-sm pass-qr-btn" data-id="${p.id}">Show Today's QR</button>` : "-"}</td>
+                        </tr>`).join("") || `<tr><td colspan="5" class="empty-box">No active passes yet.</td></tr>`}</tbody>
+                </table></div>
+            </div>
             <div class="card">
                 <div class="card-head"><h3>Apply for a Bus Pass</h3></div>
                 <div id="pass-apply-msg"></div>
@@ -370,20 +468,6 @@ async function renderPassengerPasses(stage) {
                     <div><label>Student / ID Number</label><input id="pa-idno" type="text" placeholder="e.g. BCA-2026-01"></div>
                     <div style="display:flex; align-items:flex-end;"><button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Submit Application</button></div>
                 </form>
-            </div>
-            <div class="card">
-                <div class="card-head"><h3>My Active &amp; Issued Passes (${passes.length})</h3></div>
-                <div class="table-wrap"><table>
-                    <thead><tr><th>Code</th><th>Type</th><th>Valid Dates</th><th>Status</th><th>Daily QR</th></tr></thead>
-                    <tbody>${passes.map((p) => `
-                        <tr>
-                            <td><strong>${escapeHtml(p.pass_code)}</strong></td>
-                            <td>${escapeHtml(p.pass_type)}</td>
-                            <td>${escapeHtml(p.valid_from)} → ${escapeHtml(p.valid_to)}</td>
-                            <td>${statusBadge(p.status)}</td>
-                            <td>${p.status === "active" ? `<button type="button" class="btn btn-primary btn-sm pass-qr-btn" data-id="${p.id}">Show Today's QR</button>` : "-"}</td>
-                        </tr>`).join("") || `<tr><td colspan="5" class="empty-box">No active passes yet.</td></tr>`}</tbody>
-                </table></div>
             </div>
             <div class="card">
                 <div class="card-head"><h3>My Pass Applications (${apps.length})</h3></div>
@@ -416,7 +500,7 @@ async function renderPassengerPasses(stage) {
             btn.onclick = async () => {
                 try {
                     const qr = await apiRequest(`/api/v1/passes/${btn.dataset.id}/qr`);
-                    showModal(`Daily Pass QR (${qr.valid_date})`, `<div class="qr-box">${escapeHtml(qr.qr_text)}</div>`);
+                    showModal(`Daily Bus Pass QR (${qr.valid_date})`, buildPassQrModalHtml(qr));
                 } catch (err) {
                     window.alert(err.message);
                 }

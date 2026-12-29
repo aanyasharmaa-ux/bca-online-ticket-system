@@ -125,3 +125,17 @@ function closeModal() {
     document.getElementById("modal-backdrop").classList.add("hidden");
     document.getElementById("modal-body").innerHTML = "";
 }
+
+function renderQrSvgHtml(qrText) {
+    if (typeof window.qrcode !== "function" || !qrText) {
+        return "";
+    }
+    try {
+        const qr = window.qrcode(0, "M");
+        qr.addData(String(qrText));
+        qr.make();
+        return `<div class="qr-svg-wrap">${qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true })}</div>`;
+    } catch {
+        return "";
+    }
+}

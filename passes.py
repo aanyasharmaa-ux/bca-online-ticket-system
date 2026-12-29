@@ -232,7 +232,14 @@ def get_pass_qr(pass_id):
 
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id, user_id, pass_code, valid_from, valid_to, status FROM bus_passes WHERE id = %s",
+            """
+            SELECT bp.id, bp.user_id, bp.pass_code, bp.pass_type, bp.valid_from, bp.valid_to, bp.status,
+                   u.full_name, r.route_no, r.name AS route_name
+            FROM bus_passes bp
+            JOIN users u ON u.id = bp.user_id
+            LEFT JOIN routes r ON r.id = bp.route_id
+            WHERE bp.id = %s
+            """,
             (pass_id,),
         )
         row = cur.fetchone()
@@ -243,7 +250,20 @@ def get_pass_qr(pass_id):
     if row["status"] != "active" or not (row["valid_from"] <= today <= row["valid_to"]):
         return jsonify({"error": "Bus pass is not active."}), 409
     today_str = today.isoformat()
-    return jsonify({"pass_code": row["pass_code"], "valid_date": today_str, "qr_text": sign_pass_qr(row["id"], today_str)})
+    return jsonify(
+        {
+            "pass_id": row["id"],
+            "pass_code": row["pass_code"],
+            "pass_type": row["pass_type"],
+            "holder_name": row["full_name"],
+            "route_no": row["route_no"],
+            "route_name": row["route_name"],
+            "valid_from": row["valid_from"].isoformat(),
+            "valid_to": row["valid_to"].isoformat(),
+            "valid_date": today_str,
+            "qr_text": sign_pass_qr(row["id"], today_str),
+        }
+    )
 
 
 @passes_bp.post("/api/v1/passes/<int:pass_id>/revoke")

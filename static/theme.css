@@ -1366,3 +1366,79 @@ td {
     .home-hero, .auth-split, .live-map-layout { grid-template-columns: 1fr; }
     .auth-showcase { display: none; }
 }
+
+/* Digital Scannable Pass & Ticket QR Cards */
+.qr-card-center {
+    text-align: center;
+}
+
+.qr-svg-wrap {
+    display: inline-block;
+    background: #FFFFFF;
+    padding: 12px;
+    border-radius: 14px;
+    border: 2px solid var(--aubergine);
+    box-shadow: 0 6px 16px rgba(58, 15, 52, 0.12);
+}
+
+.qr-svg-wrap svg {
+    width: 190px;
+    height: 190px;
+    display: block;
+}
+
+.digital-pass-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 360px));
+    gap: 16px;
+}
+
+.digital-pass-card {
+    background: #F8FAFC;
+    border: 2px solid var(--aubergine);
+    border-top: 6px solid var(--marigold);
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.pass-id-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed var(--line);
+}
+
+.pass-id-head small {
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.pass-id-head h4 {
+    font-size: 17px;
+    color: var(--aubergine);
+}
+
+.pass-meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+}
+
+.pass-meta-grid small {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+}
