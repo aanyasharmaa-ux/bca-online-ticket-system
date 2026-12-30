@@ -77,6 +77,14 @@ def list_trips():
         except ValueError:
             return jsonify({"error": "date must be YYYY-MM-DD."}), 400
 
+    raw_from = request.args.get("date_from", "").strip()
+    if raw_from:
+        try:
+            where.append("t.trip_date >= %s")
+            params.append(date.fromisoformat(raw_from))
+        except ValueError:
+            return jsonify({"error": "date_from must be YYYY-MM-DD."}), 400
+
     route_id = request.args.get("route_id", "").strip()
     if route_id.isdigit():
         where.append("t.route_id = %s")
@@ -94,7 +102,13 @@ def list_trips():
         where.append("t.status = %s")
         params.append(status)
 
-    sql = """
+    order_sql = "t.departure_time ASC, t.id ASC"
+    if raw_from and not raw_date:
+        order_sql = "t.trip_date ASC, t.departure_time ASC, t.id DESC"
+    elif not raw_date:
+        order_sql = "t.trip_date DESC, t.departure_time DESC, t.id DESC"
+
+    sql = f"""
         SELECT t.id, t.route_id, r.route_no, r.name AS route_name,
                t.bus_id, b.registration_no, b.name AS bus_name, b.bus_type, b.has_ac,
                t.driver_id, d.full_name AS driver_name,
@@ -108,7 +122,7 @@ def list_trips():
     """
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY t.departure_time, t.id"
+    sql += f" ORDER BY {order_sql}"
 
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)

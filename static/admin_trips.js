@@ -1,19 +1,26 @@
 // Admin Dashboard and Trips screens (assign at runtime, update/reassign, and status updates).
 // Used by static/app.js when the signed-in user has role === "admin".
 
-async function renderAdminDashboard(stage, currentUser) {
+async function renderAdminDashboard(stage, currentUser, savedTripNotice = null) {
     stage.innerHTML = `<div class="card">Loading live TransitOS dashboard...</div>`;
     try {
         const today = todayIstDate();
         const [summary, tripsData] = await Promise.all([
             apiRequest("/api/v1/admin/dashboard"),
-            apiRequest(`/api/v1/trips?date=${encodeURIComponent(today)}`),
+            apiRequest(`/api/v1/trips?date_from=${encodeURIComponent(today)}`),
         ]);
+        if (typeof activeTabKey !== "undefined" && activeTabKey !== "dashboard") return;
+
         const trips = tripsData.items || [];
+        const todayTripsCount = trips.filter((t) => t.trip_date === today).length;
         const conductorsCount = summary.users_by_role?.conductor || 0;
         const activeBuses = summary.buses_by_status?.active || 0;
+        const noticeHtml = savedTripNotice
+            ? `<div class="alert alert-ok">✅ Trip <strong>#${savedTripNotice.id}</strong> saved &amp; scheduled for <strong>${escapeHtml(savedTripNotice.trip_date)}</strong> (${formatIst(savedTripNotice.departure_time)} IST)!</div>`
+            : "";
 
         stage.innerHTML = `
+            ${noticeHtml}
             <div class="hero-card">
                 <div>
                     <small>Admin Control Center</small>
@@ -37,7 +44,7 @@ async function renderAdminDashboard(stage, currentUser) {
                 <div class="kpi-card">
                     <div class="kpi-label">Conductors in DB</div>
                     <div class="kpi-value">${conductorsCount}</div>
-                    <div class="kpi-sub">${summary.users_by_role?.driver || 0} drivers · ${trips.length} trips today</div>
+                    <div class="kpi-sub">${summary.users_by_role?.driver || 0} drivers · ${todayTripsCount} today · ${trips.length} upcoming</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">Ticket Bookings</div>
@@ -48,17 +55,18 @@ async function renderAdminDashboard(stage, currentUser) {
 
             <div class="card">
                 <div class="card-head">
-                    <h3>Today's Assigned Trips (${trips.length})</h3>
+                    <h3>Today &amp; Upcoming Trips (${trips.length})</h3>
                     <button type="button" id="dash-view-trips-btn" class="btn btn-outline btn-sm">Open All Trips</button>
                 </div>
                 <div id="dash-trips-wrap"></div>
             </div>
         `;
 
-        renderTripsTable(document.getElementById("dash-trips-wrap"), trips, () => renderAdminDashboard(stage, currentUser));
-        document.getElementById("dash-assign-btn").onclick = () => openTripModal(null, () => renderAdminDashboard(stage, currentUser));
+        renderTripsTable(document.getElementById("dash-trips-wrap"), trips, (saved) => renderAdminDashboard(stage, currentUser, saved));
+        document.getElementById("dash-assign-btn").onclick = () => openTripModal(null, (saved) => renderAdminDashboard(stage, currentUser, saved));
         document.getElementById("dash-view-trips-btn").onclick = () => switchView("trips");
     } catch (err) {
+        if (typeof activeTabKey !== "undefined" && activeTabKey !== "dashboard") return;
         stage.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
     }
 }
@@ -70,9 +78,11 @@ async function renderAdminTrips(stage) {
         const res = await apiRequest("/api/v1/admin/users?role=conductor");
         conductors = res.items || [];
     } catch (err) {
+        if (typeof activeTabKey !== "undefined" && activeTabKey !== "trips") return;
         stage.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
         return;
     }
+    if (typeof activeTabKey !== "undefined" && activeTabKey !== "trips") return;
 
     const conductorOptions = conductors
         .map((c) => `<option value="${c.id}">${escapeHtml(c.full_name)} (${escapeHtml(c.email)})</option>`)
@@ -84,10 +94,11 @@ async function renderAdminTrips(stage) {
                 <h3>Trips &amp; Conductor Assignments</h3>
                 <button type="button" id="new-trip-btn" class="btn btn-primary">+ Assign New Trip</button>
             </div>
+            <div id="trips-save-msg"></div>
             <div class="toolbar">
                 <div>
-                    <label for="f-trip-date">Date (clear for all dates)</label>
-                    <input id="f-trip-date" type="date" value="${todayIstDate()}">
+                    <label for="f-trip-date">Date (blank = all dates)</label>
+                    <input id="f-trip-date" type="date" value="">
                 </div>
                 <div style="min-width: 240px;">
                     <label for="f-trip-conductor">Conductor (${conductors.length} loaded)</label>
@@ -113,7 +124,15 @@ async function renderAdminTrips(stage) {
         </div>
     `;
 
-    async function loadFilteredTrips() {
+    async function loadFilteredTrips(savedTrip = null) {
+        const msgEl = document.getElementById("trips-save-msg");
+        if (savedTrip && savedTrip.id) {
+            // Switch filter to the newly scheduled trip's date so it is immediately shown.
+            document.getElementById("f-trip-date").value = savedTrip.trip_date || "";
+            document.getElementById("f-trip-conductor").value = "";
+            document.getElementById("f-trip-status").value = "";
+            msgEl.innerHTML = `<div class="alert alert-ok">✅ Trip <strong>#${savedTrip.id}</strong> saved &amp; scheduled for <strong>${escapeHtml(savedTrip.trip_date)}</strong> (${formatIst(savedTrip.departure_time)} IST)!</div>`;
+        }
         const wrap = document.getElementById("trips-table-wrap");
         wrap.innerHTML = `<div class="empty-box">Loading trips...</div>`;
         const qs = new URLSearchParams();
@@ -131,9 +150,10 @@ async function renderAdminTrips(stage) {
         }
     }
 
-    document.getElementById("f-trip-apply").onclick = loadFilteredTrips;
+    document.getElementById("f-trip-apply").onclick = () => loadFilteredTrips();
     document.getElementById("f-trip-all").onclick = () => {
         document.getElementById("f-trip-date").value = "";
+        document.getElementById("trips-save-msg").innerHTML = "";
         loadFilteredTrips();
     };
     document.getElementById("new-trip-btn").onclick = () => openTripModal(null, loadFilteredTrips);
@@ -262,7 +282,7 @@ async function openTripModal(existingTrip, onSaved) {
                         <input id="m-time" type="time" value="${escapeHtml(defaultTime)}" required>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
+                <button type="submit" id="trip-save-btn" class="btn btn-primary" style="width: 100%; justify-content: center;">
                     ${existingTrip ? "Save Updated Trip" : "Create & Assign Trip"}
                 </button>
             </form>
@@ -271,6 +291,11 @@ async function openTripModal(existingTrip, onSaved) {
                 document.getElementById("trip-modal-form").onsubmit = async (event) => {
                     event.preventDefault();
                     const msgBox = document.getElementById("trip-modal-msg");
+                    const saveBtn = document.getElementById("trip-save-btn");
+                    const defaultLabel = existingTrip ? "Save Updated Trip" : "Create & Assign Trip";
+                    msgBox.innerHTML = "";
+                    saveBtn.disabled = true;
+                    saveBtn.textContent = "Saving Trip...";
                     const payload = {
                         route_id: Number(document.getElementById("m-route").value),
                         bus_id: Number(document.getElementById("m-bus").value),
@@ -280,14 +305,14 @@ async function openTripModal(existingTrip, onSaved) {
                         departure_time: istToUtcIso(document.getElementById("m-date").value, document.getElementById("m-time").value),
                     };
                     try {
-                        if (existingTrip) {
-                            await apiRequest(`/api/v1/trips/${existingTrip.id}`, { method: "PUT", body: payload });
-                        } else {
-                            await apiRequest("/api/v1/trips", { method: "POST", body: payload });
-                        }
+                        const saved = existingTrip
+                            ? await apiRequest(`/api/v1/trips/${existingTrip.id}`, { method: "PUT", body: payload })
+                            : await apiRequest("/api/v1/trips", { method: "POST", body: payload });
                         closeModal();
-                        if (onSaved) onSaved();
+                        if (onSaved) onSaved(saved);
                     } catch (err) {
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = defaultLabel;
                         msgBox.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
                     }
                 };
