@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>QR Scanner | TransitOS</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/scanner.css') }}">
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+
+<body>
+
+<div class="shell">
+
+    <aside class="sidebar">
+
+        <div class="sidebar-brand">
+            <h1>Transit<span>OS</span></h1>
+            <p>Conductor Panel</p>
+        </div>
+
+        <nav class="nav-list">
+
+            <a href="{{ url_for('dashboard') }}" class="nav-item">
+                Dashboard
+            </a>
+
+            <a href="{{ url_for('trips') }}" class="nav-item">
+                My Trips
+            </a>
+
+            <a href="{{ url_for('scanner_page') }}"
+               class="nav-item active">
+                QR Scanner
+            </a>
+
+        </nav>
+
+        <a href="{{ url_for('logout') }}" class="logout-btn">
+            Logout
+        </a>
+
+    </aside>
+
+
+    <main class="workspace">
+
+        <div class="topbar">
+
+            <div>
+                <h2>QR Scanner</h2>
+                <p>Scan and verify passenger tickets and travel passes.</p>
+            </div>
+
+            <div class="user-pill">
+                <span class="user-dot"></span>
+                Conductor
+            </div>
+
+        </div>
+
+
+        <div class="hero-card">
+
+            <small>TRANSITOS VERIFICATION SYSTEM</small>
+
+            <h3>Ticket &amp; Pass Verification</h3>
+
+            <p>
+                Scan a passenger's digital ticket or bus pass QR code
+                to verify validity or auto-apply concession when booking.
+            </p>
+
+        </div>
+
+
+        <div class="scanner-grid">
+
+            <section class="scanner-card">
+
+                <div class="card-heading">
+
+                    <h3>Scan QR Code</h3>
+
+                    <span class="badge badge-info">
+                        Camera Scanner
+                    </span>
+
+                </div>
+
+                <p class="scanner-description">
+                    Position the passenger's QR code inside
+                    the scanning area.
+                </p>
+
+                <div id="reader"></div>
+
+                <div class="scanner-tip">
+
+                    <strong>Scanning Instructions</strong>
+
+                    <ul>
+                        <li>Allow camera access.</li>
+                        <li>Keep the QR code clearly visible.</li>
+                        <li>Ensure sufficient lighting.</li>
+                    </ul>
+
+                </div>
+
+            </section>
+
+
+            <section class="result-card">
+
+                <div class="card-heading">
+                    <h3>Verification Result</h3>
+                </div>
+
+                <div id="result" class="result-box">
+
+                    <div class="result-symbol">⌗</div>
+
+                    <h3>Waiting for Scan</h3>
+
+                    <p>
+                        Scan a TransitOS ticket or passenger pass to view
+                        verification details.
+                    </p>
+
+                </div>
+
+                <button class="btn btn-secondary scan-again"
+                        id="scanAgain"
+                        type="button">
+                    Scan Again
+                </button>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+
+<script>
+let scanner = null;
+let isProcessing = false;
+let redirectTimer = null;
+
+const resultBox = document.getElementById("result");
+const scanAgainButton = document.getElementById("scanAgain");
+const readerElement = document.getElementById("reader");
+
+function clearRedirectTimer() {
+    if (redirectTimer !== null) {
+        clearTimeout(redirectTimer);
+        redirectTimer = null;
+    }
+}
+
+async function parseJsonSafe(response) {
+    try {
+        return await response.json();
+    } catch {
+        return {};
+    }
+}
+
+function showResult(title, message, type = "") {
+    resultBox.className = "result-box" + (type ? " " + type : "");
+    resultBox.replaceChildren();
+
+    const symbol = document.createElement("div");
+    symbol.className = "result-symbol";
+    symbol.textContent =
+        type === "success" ? "✓" :
+        type === "invalid" ? "✕" :
+        type === "warning" ? "!" : "⌗";
+
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = message;
+
+    resultBox.append(symbol, heading, paragraph);
+}
+
+function addDetail(label, value) {
+    const row = document.createElement("div");
+    row.className = "result-detail";
+
+    const labelElement = document.createElement("span");
+    labelElement.textContent = label;
+
+    const valueElement = document.createElement("strong");
+    valueElement.textContent = (value !== null && value !== undefined && value !== "") ? value : "-";
+
+    row.append(labelElement, valueElement);
+    resultBox.appendChild(row);
+}
+
+function formatPassType(type) {
+    const names = {
+        "monthly": "Monthly Pass",
+        "quarterly": "Quarterly Pass",
+        "college_pass": "College Student Pass",
+        "himcard": "Himcard",
+        "women_card": "Women Card"
+    };
+    return names[type] || type || "-";
+}
+
+function displayPass(pass) {
+    if (!pass) return;
+
+    addDetail("Passenger Name", pass.passenger_name);
+    addDetail("Pass Code", pass.pass_code);
+    addDetail("Pass Type", formatPassType(pass.pass_type));
+    addDetail("Holder Category", pass.holder_category);
+    addDetail("Valid From", pass.valid_from);
+    addDetail("Valid Until", pass.valid_to);
+    addDetail("Status", pass.status ? String(pass.status).toUpperCase() : "-");
+    addDetail("Concession", (pass.concession_percent ?? 0) + "%");
+    addDetail("Pass Route", pass.route_name || "All Routes");
+}
+
+function displayTicket(ticket, trip) {
+    if (ticket) {
+        addDetail("Booking ID", ticket.booking_code);
+        addDetail("Passenger Name", ticket.passenger_name);
+        addDetail("Mobile", ticket.passenger_mobile);
+        addDetail("From", ticket.from_stop);
+        addDetail("To", ticket.to_stop);
+        addDetail("Seat No", ticket.seat_no);
+        addDetail("Fare", "₹" + ((Number(ticket.fare_paise) || 0) / 100).toFixed(2));
+        addDetail("Payment", ticket.payment_status ? String(ticket.payment_status).toUpperCase() : "-");
+        addDetail("Ticket Status", ticket.status ? String(ticket.status).toUpperCase() : "-");
+    }
+
+    if (trip) {
+        addDetail("Route", trip.route_name);
+        addDetail("Bus", trip.bus_name);
+        addDetail("Departure", trip.departure_time);
+    }
+}
+
+function buildBookingRedirectUrl(qrToken, data) {
+    const params = new URLSearchParams();
+    const passToken = qrToken || (data.pass && data.pass.pass_code) || "";
+
+    if (data.trip && data.trip.trip_id) {
+        params.set("trip_id", String(data.trip.trip_id));
+    }
+    if (passToken) {
+        params.set("pass_code", passToken);
+    }
+    if (data.pass && data.pass.passenger_name) {
+        params.set("passenger_name", data.pass.passenger_name);
+    }
+
+    return `/tickets/new?${params.toString()}`;
+}
+
+function addPassBookingControls(bookingUrl) {
+    const statusNote = document.createElement("p");
+    statusNote.style.marginTop = "12px";
+    statusNote.style.fontWeight = "600";
+    statusNote.textContent = "Redirecting to Book Ticket with concession...";
+
+    const bookBtn = document.createElement("a");
+    bookBtn.href = bookingUrl;
+    bookBtn.className = "btn btn-secondary";
+    bookBtn.style.marginTop = "8px";
+    bookBtn.style.display = "inline-flex";
+    bookBtn.textContent = "Book Ticket Now";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn btn-secondary";
+    cancelBtn.style.marginTop = "8px";
+    cancelBtn.style.marginLeft = "8px";
+    cancelBtn.textContent = "Stay Here";
+    cancelBtn.addEventListener("click", function () {
+        clearRedirectTimer();
+        statusNote.textContent = "Auto-redirect cancelled. Click Book Ticket Now anytime.";
+        cancelBtn.style.display = "none";
+    });
+
+    resultBox.append(statusNote, bookBtn, cancelBtn);
+
+    clearRedirectTimer();
+    redirectTimer = setTimeout(function () {
+        window.location.href = bookingUrl;
+    }, 1500);
+}
+
+async function markBoarded(tripId, bookingCode, button, ticket, trip) {
+    button.disabled = true;
+    button.textContent = "Marking Boarded...";
+
+    try {
+        const response = await fetch(
+            `/api/trips/${encodeURIComponent(tripId)}/boardings/${encodeURIComponent(bookingCode)}`,
+            { method: "POST" }
+        );
+        const data = await parseJsonSafe(response);
+
+        if (response.status === 401) {
+            showResult("SESSION EXPIRED", "Please login again.", "invalid");
+            return;
+        }
+
+        if (response.ok && data.valid) {
+            showResult(
+                "PASSENGER BOARDED",
+                data.message || "Passenger successfully marked as boarded.",
+                "success"
+            );
+            const updatedTicket = { ...ticket, status: "boarded" };
+            displayTicket(updatedTicket, trip);
+        } else {
+            showResult(
+                "BOARDING FAILED",
+                data.error || data.message || "Unable to mark passenger as boarded.",
+                response.status === 409 ? "warning" : "invalid"
+            );
+            displayTicket(ticket, trip);
+        }
+    } catch (error) {
+        console.error("Boarding error:", error);
+        button.disabled = false;
+        button.textContent = "Mark as Boarded";
+        alert("Unable to connect to the server.");
+    }
+}
+
+function addBoardButton(tripId, bookingCode, ticket, trip) {
+    if (!tripId || !bookingCode) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary";
+    btn.style.marginTop = "12px";
+    btn.textContent = "Mark as Boarded";
+    btn.addEventListener("click", function () {
+        markBoarded(tripId, bookingCode, btn, ticket, trip);
+    });
+    resultBox.appendChild(btn);
+}
+
+async function stopScanner() {
+    if (scanner) {
+        try {
+            await scanner.clear();
+        } catch (error) {
+            console.error("Scanner cleanup error:", error);
+        }
+        scanner = null;
+    }
+    readerElement.replaceChildren();
+}
+
+async function verifyPass(qrToken) {
+    const response = await fetch("/api/qr/verify-pass", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qr_token: qrToken })
+    });
+    const data = await parseJsonSafe(response);
+
+    if (response.status === 401) {
+        showResult("SESSION EXPIRED", "Please login again.", "invalid");
+        return;
+    }
+
+    if (response.ok && data.valid) {
+        showResult(
+            "VALID PASS",
+            "Pass verified! Opening Book Ticket with concession...",
+            "success"
+        );
+
+        if (data.route_check === "all_routes") {
+            addDetail("Route Verification", "Valid on all routes");
+        } else if (data.route_check === "matched") {
+            addDetail("Route Verification", "Route matched");
+        }
+
+        if (data.trip) {
+            addDetail("Current Trip", data.trip.route_name);
+        }
+
+        displayPass(data.pass);
+
+        const bookingUrl = buildBookingRedirectUrl(qrToken, data);
+        addPassBookingControls(bookingUrl);
+    } else {
+        const status = data.verification_status;
+        let title = "INVALID PASS";
+        let type = "invalid";
+
+        if (status === "expired") {
+            title = "EXPIRED PASS";
+        } else if (status === "revoked") {
+            title = "REVOKED PASS";
+        } else if (status === "not_approved") {
+            title = "NOT APPROVED";
+        } else if (status === "not_yet_valid") {
+            title = "NOT YET VALID";
+            type = "warning";
+        } else if (status === "route_mismatch") {
+            title = "ROUTE MISMATCH";
+            type = "warning";
+        } else if (status === "no_active_trip") {
+            title = "NO ACTIVE TRIP";
+            type = "warning";
+        } else if (status === "invalid_trip") {
+            title = "TRIP NOT FOUND";
+        }
+
+        showResult(title, data.error || "Pass verification failed.", type);
+        displayPass(data.pass);
+    }
+}
+
+async function verifyTicket(qrToken) {
+    const response = await fetch("/api/qr/verify-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qr_token: qrToken })
+    });
+    const data = await parseJsonSafe(response);
+
+    if (response.status === 401) {
+        showResult("SESSION EXPIRED", "Please login again.", "invalid");
+        return;
+    }
+
+    if (response.ok && data.valid) {
+        showResult(
+            "VALID TICKET",
+            data.message || "Ticket verified successfully.",
+            "success"
+        );
+        displayTicket(data.ticket, data.trip);
+
+        if (data.trip && data.ticket) {
+            addBoardButton(
+                data.trip.trip_id,
+                data.ticket.booking_code,
+                data.ticket,
+                data.trip
+            );
+        }
+    } else {
+        const status = data.verification_status;
+        let title = "INVALID TICKET";
+        let type = "invalid";
+
+        if (status === "already_boarded") {
+            title = "ALREADY BOARDED";
+            type = "warning";
+        } else if (status === "trip_not_running") {
+            title = "TRIP NOT RUNNING";
+            type = "warning";
+        } else if (status === "payment_not_confirmed") {
+            title = "PAYMENT PENDING";
+            type = "warning";
+        } else if (status === "cancelled") {
+            title = "CANCELLED TICKET";
+        } else if (status === "completed") {
+            title = "COMPLETED TICKET";
+        } else if (status === "wrong_conductor") {
+            title = "WRONG TRIP";
+        } else if (status === "not_found") {
+            title = "TICKET NOT FOUND";
+        }
+
+        showResult(title, data.error || "Ticket verification failed.", type);
+    }
+}
+
+async function onScanSuccess(decodedText) {
+    if (isProcessing) return;
+    isProcessing = true;
+    clearRedirectTimer();
+
+    scanAgainButton.style.display = "none";
+    await stopScanner();
+
+    const qrToken = String(decodedText || "").trim();
+    const isPassQr = qrToken.startsWith("ST1|P|");
+
+    showResult(
+        "QR Detected",
+        isPassQr
+            ? "Verifying passenger pass and route..."
+            : "Verifying passenger ticket..."
+    );
+
+    try {
+        if (isPassQr) {
+            await verifyPass(qrToken);
+        } else {
+            await verifyTicket(qrToken);
+        }
+    } catch (error) {
+        console.error("Verification error:", error);
+        showResult(
+            "Verification Failed",
+            "Unable to connect to the server. Please try again.",
+            "invalid"
+        );
+    } finally {
+        scanAgainButton.style.display = "inline-flex";
+    }
+}
+
+function startScanner() {
+    clearRedirectTimer();
+    isProcessing = false;
+    scanAgainButton.style.display = "none";
+
+    showResult(
+        "Waiting for Scan",
+        "Scan a TransitOS ticket or passenger pass to verify it."
+    );
+
+    readerElement.replaceChildren();
+
+    if (typeof Html5QrcodeScanner === "undefined") {
+        showResult(
+            "Scanner Unavailable",
+            "The QR scanner library could not load. Check your internet connection.",
+            "invalid"
+        );
+        scanAgainButton.style.display = "inline-flex";
+        return;
+    }
+
+    scanner = new Html5QrcodeScanner(
+        "reader",
+        {
+            fps: 10,
+            qrbox: { width: 230, height: 230 },
+            rememberLastUsedCamera: true
+        },
+        false
+    );
+
+    scanner.render(onScanSuccess, function () {});
+}
+
+scanAgainButton.addEventListener("click", async function () {
+    clearRedirectTimer();
+    await stopScanner();
+    startScanner();
+});
+
+startScanner();
+</script>
+
+</body>
+</html>

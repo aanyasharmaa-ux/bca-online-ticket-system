@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Ticket | TransitOS</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        @media print {
+            .ticket-actions,
+            .ticket-navigation {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="ticket-page">
+
+    <div class="ticket-card"
+         id="ticketShareData"
+         data-qr-url="{% if qr_filename %}{{ url_for('static', filename='qr/' + qr_filename) }}{% endif %}"
+         data-qr-name="{{ qr_filename|default('ticket-qr.png', true) }}"
+         data-booking-code="{{ ticket.booking_code|default('', true) }}"
+         data-ticket-path="{{ url_for('passenger_view_ticket', booking_code=ticket.booking_code) }}"
+         data-ticket-url="{{ ticket_url|default('', true) }}"
+         data-share-text="{{ sms_body|default('', true) }}">
+
+        <div class="ticket-header">
+            <h1>TransitOS</h1>
+            <h2>Digital Bus Ticket</h2>
+            <p>Your journey details</p>
+        </div>
+
+        <div class="ticket-status">
+            {{ (ticket.status or 'confirmed')|upper }}
+        </div>
+
+        <div class="ticket-code">
+            <small>Booking ID</small>
+            <h3>{{ ticket.booking_code }}</h3>
+        </div>
+
+        <div class="ticket-details">
+
+            <div>
+                <span>Passenger</span>
+                <strong>{{ ticket.passenger_name }}</strong>
+            </div>
+
+            <div>
+                <span>Mobile Number</span>
+                <strong>{{ ticket.passenger_mobile }}</strong>
+            </div>
+
+            <div>
+                <span>Bus</span>
+                <strong>{{ ticket.bus_name }}</strong>
+            </div>
+
+            <div>
+                <span>Registration Number</span>
+                <strong>{{ ticket.registration_no }}</strong>
+            </div>
+
+            <div>
+                <span>Route</span>
+                <strong>{{ ticket.route_name }}</strong>
+            </div>
+
+            <div>
+                <span>Journey Date</span>
+                <strong>{{ ticket.trip_date }}</strong>
+            </div>
+
+            <div>
+                <span>Departure</span>
+                <strong>{{ ticket.departure_time }}</strong>
+            </div>
+
+            <div>
+                <span>Boarding Stop</span>
+                <strong>{{ ticket.from_stop }}</strong>
+            </div>
+
+            <div>
+                <span>Destination</span>
+                <strong>{{ ticket.to_stop }}</strong>
+            </div>
+
+            <div>
+                <span>Seat Number</span>
+                <strong>{{ ticket.seat_no }}</strong>
+            </div>
+
+        </div>
+
+        <div class="ticket-fare">
+            <span>Total Fare</span>
+            <h2>₹{{ "%.2f"|format((ticket.fare_paise or 0) / 100) }}</h2>
+        </div>
+
+        {% if qr_filename %}
+        <div class="ticket-qr">
+            <h3>Scan Your Ticket</h3>
+
+            <img
+                src="{{ url_for('static', filename='qr/' + qr_filename) }}"
+                alt="TransitOS Ticket QR Code"
+            >
+
+            <p>Show this QR code during boarding.</p>
+        </div>
+        {% endif %}
+
+        <div class="ticket-actions">
+
+            {% if whatsapp_link %}
+            <a href="{{ whatsapp_link }}"
+               target="_blank"
+               rel="noopener">
+                Share on WhatsApp
+            </a>
+            {% endif %}
+
+            {% if sms_link %}
+            <a href="{{ sms_link }}">
+                Send SMS
+            </a>
+            {% endif %}
+
+            {% if qr_filename %}
+            <button type="button" onclick="shareQrImage()">
+                Share Ticket + QR Image
+            </button>
+
+            <a href="{{ url_for('static', filename='qr/' + qr_filename) }}"
+               download="{{ qr_filename }}">
+                Download QR
+            </a>
+            {% endif %}
+
+            <button type="button" onclick="copyTicketLink()">
+                Copy Ticket Link
+            </button>
+
+            <button type="button" onclick="window.print()">
+                Print Ticket
+            </button>
+
+        </div>
+
+        <div class="ticket-navigation">
+
+            <a href="{{ url_for('dashboard') }}" class="back-link">
+                Back to Dashboard
+            </a>
+
+            <a href="{{ url_for('book_ticket') }}" class="back-link">
+                Book Another Ticket
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+const shareMeta = document.getElementById("ticketShareData");
+
+function getShareValues() {
+    const qrImageUrl = shareMeta.dataset.qrUrl || "";
+    const qrFileName = shareMeta.dataset.qrName || "ticket-qr.png";
+    const bookingCode = shareMeta.dataset.bookingCode || "";
+    const fallbackPath = shareMeta.dataset.ticketPath || "";
+    const ticketUrl = shareMeta.dataset.ticketUrl || (window.location.origin + fallbackPath);
+    const shareText = shareMeta.dataset.shareText || `TransitOS Ticket: ${bookingCode}\nTicket: ${ticketUrl}`;
+    return { qrImageUrl, qrFileName, bookingCode, ticketUrl, shareText };
+}
+
+async function shareQrImage() {
+    const { qrImageUrl, qrFileName, ticketUrl, shareText } = getShareValues();
+
+    if (!qrImageUrl) {
+        alert("QR code is not available.");
+        return;
+    }
+
+    try {
+        const res = await fetch(qrImageUrl);
+        if (!res.ok) throw new Error("Failed to load QR image");
+
+        const blob = await res.blob();
+        const file = new File([blob], qrFileName, { type: "image/png" });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+                title: "TransitOS Digital Ticket",
+                text: shareText,
+                files: [file]
+            });
+            return;
+        }
+
+        if (navigator.share) {
+            await navigator.share({
+                title: "TransitOS Digital Ticket",
+                text: shareText,
+                url: ticketUrl
+            });
+            return;
+        }
+
+        alert("Direct QR image sharing isn't supported on this browser. Please use Download QR or Share on WhatsApp.");
+    } catch (err) {
+        if (err.name !== "AbortError") {
+            alert("Unable to share QR image right now.");
+        }
+    }
+}
+
+async function copyTicketLink() {
+    const { ticketUrl } = getShareValues();
+    try {
+        await navigator.clipboard.writeText(ticketUrl);
+        alert("Ticket link copied!");
+    } catch {
+        window.prompt("Copy this ticket link:", ticketUrl);
+    }
+}
+</script>
+
+</body>
+</html>

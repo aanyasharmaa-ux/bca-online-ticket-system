@@ -1,0 +1,253 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>My Bus Ticket | TransitOS</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: #DDE3E8;
+            color: #221A24;
+        }
+
+        .ticket-container {
+            max-width: 650px;
+            margin: 30px auto;
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.12);
+        }
+
+        .ticket-header {
+            background: #3A0F34;
+            color: white;
+            text-align: center;
+            padding: 25px;
+        }
+
+        .ticket-header h1 {
+            margin: 0 0 8px;
+        }
+
+        .ticket-header p {
+            color: #EAA000;
+            margin: 0;
+        }
+
+        .ticket-body {
+            padding: 25px;
+        }
+
+        .booking-code {
+            text-align: center;
+            padding: 15px;
+            background: #F4F1F4;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .booking-code strong {
+            color: #3A0F34;
+            font-size: 20px;
+        }
+
+        .details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+
+        .detail {
+            border-bottom: 1px solid #DDE3E8;
+            padding-bottom: 10px;
+        }
+
+        .detail span {
+            display: block;
+            color: #777;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .detail strong {
+            font-size: 14px;
+        }
+
+        .qr-section {
+            text-align: center;
+            margin-top: 25px;
+            padding: 20px;
+            background: #F8FAFC;
+            border-radius: 12px;
+        }
+
+        .qr-section img {
+            width: 190px;
+            height: 190px;
+            object-fit: contain;
+        }
+
+        .qr-section p {
+            font-size: 13px;
+            color: #5F5863;
+        }
+
+        .paid {
+            color: green;
+        }
+
+        .unpaid {
+            color: red;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 15px;
+            background: #3A0F34;
+            color: white;
+            font-size: 12px;
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+
+            .details {
+                grid-template-columns: 1fr;
+            }
+
+            .ticket-body {
+                padding: 18px;
+            }
+        }
+
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+            }
+
+            .ticket-container {
+                box-shadow: none;
+                margin: 0 auto;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="ticket-container">
+
+    <div class="ticket-header">
+        <h1>TransitOS</h1>
+        <p>Digital Bus Ticket</p>
+    </div>
+
+    <div class="ticket-body">
+
+        <div class="booking-code">
+            <span>Booking ID</span><br>
+            <strong>{{ ticket.booking_code }}</strong>
+        </div>
+
+        <div class="details">
+
+            <div class="detail">
+                <span>Passenger Name</span>
+                <strong>{{ ticket.passenger_name }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Mobile Number</span>
+                <strong>{{ ticket.passenger_mobile }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Bus</span>
+                <strong>{{ ticket.bus_name }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Registration Number</span>
+                <strong>{{ ticket.registration_no }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Journey Date</span>
+                <strong>{{ ticket.trip_date }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Departure Time</span>
+                <strong>{{ ticket.departure_time }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>From</span>
+                <strong>{{ ticket.from_stop }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>To</span>
+                <strong>{{ ticket.to_stop }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Seat Number</span>
+                <strong>{{ ticket.seat_no or 'Not Assigned' }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Fare</span>
+                <strong>₹{{ "%.2f"|format(ticket.fare_paise / 100) }}</strong>
+            </div>
+
+            <div class="detail">
+                <span>Payment Status</span>
+                <strong class="{{ 'paid' if ticket.payment_status == 'paid' else 'unpaid' }}">
+                    {{ ticket.payment_status|upper }}
+                </strong>
+            </div>
+
+            <div class="detail">
+                <span>Ticket Status</span>
+                <strong>{{ ticket.status|upper }}</strong>
+            </div>
+
+        </div>
+
+        <div class="qr-section">
+            <h3>Passenger QR Ticket</h3>
+
+            <img
+                src="{{ url_for('static', filename='qr/' + qr_filename) }}"
+                alt="Passenger Ticket QR Code"
+            >
+
+            <p>Show this QR code to the conductor for verification.</p>
+        </div>
+
+    </div>
+
+    <div class="footer">
+        Thank you for travelling with TransitOS!
+    </div>
+
+</div>
+
+</body>
+</html>

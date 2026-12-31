@@ -1,0 +1,401 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Trip Completion Report | TransitOS</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #DDE3E8;
+            font-family: "Segoe UI", Arial, sans-serif;
+            color: #292329;
+        }
+
+        .report {
+            max-width: 1150px;
+            margin: auto;
+            background: white;
+            padding: 35px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+
+        .header {
+            text-align: center;
+            border-bottom: 3px solid #3A0F34;
+            padding-bottom: 20px;
+        }
+
+        .header h1 {
+            color: #3A0F34;
+            margin: 0;
+            font-size: 32px;
+        }
+
+        .header h2 {
+            font-size: 18px;
+            margin-top: 8px;
+        }
+
+        .section {
+            margin-top: 28px;
+        }
+
+        .section h3 {
+            color: #3A0F34;
+            border-left: 5px solid #EAA000;
+            padding-left: 10px;
+        }
+
+        .details {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .detail {
+            background: #F5F6F7;
+            padding: 13px;
+            border-radius: 6px;
+        }
+
+        .detail strong {
+            display: block;
+            color: #666;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 13px;
+        }
+
+        th {
+            background: #3A0F34;
+            color: white;
+            padding: 12px 9px;
+            text-align: left;
+        }
+
+        td {
+            padding: 11px 9px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #F5F6F7;
+        }
+
+        .paid {
+            color: #18743B;
+            font-weight: bold;
+        }
+
+        .pending {
+            color: #B36A00;
+            font-weight: bold;
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+        }
+
+        .summary-card {
+            background: #F5F6F7;
+            border-bottom: 4px solid #EAA000;
+            padding: 18px;
+            border-radius: 8px;
+        }
+
+        .summary-card span {
+            display: block;
+            color: #666;
+            font-size: 13px;
+        }
+
+        .summary-card strong {
+            display: block;
+            margin-top: 8px;
+            font-size: 22px;
+            color: #3A0F34;
+        }
+
+        .footer {
+            text-align: center;
+            border-top: 1px solid #ddd;
+            margin-top: 35px;
+            padding-top: 18px;
+            color: #777;
+            font-size: 12px;
+        }
+
+        .actions {
+            text-align: center;
+            margin: 25px auto;
+        }
+
+        button {
+            border: none;
+            padding: 12px 22px;
+            border-radius: 6px;
+            background: #3A0F34;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 5px;
+        }
+
+        button:hover {
+            background: #290A25;
+        }
+
+        @media(max-width: 650px) {
+            body {
+                padding: 10px;
+            }
+
+            .report {
+                padding: 18px;
+            }
+
+            .details,
+            .summary {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+            }
+
+            .report {
+                box-shadow: none;
+                border-radius: 0;
+                max-width: 100%;
+                padding: 10px;
+            }
+
+            .actions {
+                display: none;
+            }
+
+            .table-wrapper {
+                overflow: visible;
+            }
+
+            table {
+                font-size: 10px;
+            }
+
+            th, td {
+                padding: 7px 5px;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr {
+                break-inside: avoid;
+            }
+
+            @page {
+                size: landscape;
+                margin: 12mm;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="actions">
+    <button onclick="window.print()">Print / Save as PDF</button>
+    <button onclick="window.location.href='/dashboard'">
+        Back to Dashboard
+    </button>
+</div>
+
+<div class="report">
+
+    <div class="header">
+        <h1>TransitOS</h1>
+        <h2>BUS TRIP COMPLETION REPORT</h2>
+        <p>Official Conductor Trip Record</p>
+    </div>
+
+    <div class="section">
+        <h3>Trip Information</h3>
+
+        <div class="details">
+            <div class="detail">
+                <strong>Trip ID</strong>
+                {{ trip.trip_id }}
+            </div>
+
+            <div class="detail">
+                <strong>Trip Date</strong>
+                {{ trip.trip_date }}
+            </div>
+
+            <div class="detail">
+                <strong>Bus Name</strong>
+                {{ trip.bus_name }}
+            </div>
+
+            <div class="detail">
+                <strong>Registration Number</strong>
+                {{ trip.registration_no }}
+            </div>
+
+            <div class="detail">
+                <strong>Route</strong>
+                {{ trip.route_name }}
+            </div>
+
+            <div class="detail">
+                <strong>Route Number</strong>
+                {{ trip.route_no }}
+            </div>
+
+            <div class="detail">
+                <strong>Conductor</strong>
+                {{ trip.conductor_name or 'Not available' }}
+            </div>
+
+            <div class="detail">
+                <strong>Departure Time</strong>
+                {{ trip.departure_time }}
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>Passenger Details</h3>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sr. No.</th>
+                        <th>Booking ID</th>
+                        <th>Passenger Name</th>
+                        <th>Mobile</th>
+                        <th>Seat</th>
+                        <th>Boarding</th>
+                        <th>Destination</th>
+                        <th>Fare</th>
+                        <th>Payment Method</th>
+                        <th>Payment Status</th>
+                        <th>Boarding Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for p in passengers %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ p.booking_code }}</td>
+                        <td>{{ p.passenger_name }}</td>
+                        <td>{{ p.passenger_mobile }}</td>
+                        <td>{{ p.seat_no }}</td>
+                        <td>{{ p.from_stop }}</td>
+                        <td>{{ p.to_stop }}</td>
+                        <td>₹{{ "%.2f"|format((p.fare_paise or 0) / 100) }}</td>
+                        <td>{{ p.payment_method or '-' }}</td>
+
+                        <td>
+                            {% if p.payment_status == 'paid' %}
+                                <span class="paid">Paid</span>
+                            {% else %}
+                                <span class="pending">Pending</span>
+                            {% endif %}
+                        </td>
+
+                        <td>{{ p.status|capitalize }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="11" style="text-align:center;">
+                            No passenger records found.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>Final Collection Summary</h3>
+
+        <div class="summary">
+
+            <div class="summary-card">
+                <span>Total Tickets</span>
+                <strong>{{ summary.total_tickets }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Passengers Boarded</span>
+                <strong>{{ summary.passengers_boarded }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Unboarded Passengers</span>
+                <strong>{{ summary.unboarded_tickets }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Total Collection</span>
+                <strong>₹{{ "%.2f"|format(summary.total_collected) }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Cash Collection</span>
+                <strong>₹{{ "%.2f"|format(summary.cash_collected) }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Online Collection</span>
+                <strong>₹{{ "%.2f"|format(summary.online_collected) }}</strong>
+            </div>
+
+            <div class="summary-card">
+                <span>Pending Amount</span>
+                <strong>₹{{ "%.2f"|format(summary.pending_amount) }}</strong>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>Report generated on {{ generated_at }}</p>
+        <p>Generated by TransitOS Conductor Module</p>
+        <p>This is a computer-generated trip report.</p>
+    </div>
+
+</div>
+
+</body>
+</html>

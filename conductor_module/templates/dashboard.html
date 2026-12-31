@@ -1,0 +1,1888 @@
+
+{% extends "base.html" %}
+
+{% block title %}Conductor Dashboard | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}">
+
+<link rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+    .feature-section {
+        margin-top: 30px;
+    }
+
+    .feature-panel {
+        background: white;
+        padding: 22px;
+        border-radius: 12px;
+        margin-top: 15px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+
+    .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 18px;
+    }
+
+    .feature-card {
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid #DDE3E8;
+    }
+
+    .feature-card h3 {
+        margin-top: 0;
+    }
+
+    .feature-button {
+        background: #3A0F34;
+        color: white;
+        border: none;
+        padding: 10px 16px;
+        border-radius: 7px;
+        cursor: pointer;
+        margin: 5px 5px 5px 0;
+    }
+
+    .feature-button:hover {
+        opacity: 0.88;
+    }
+
+    .feature-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .feature-button.secondary {
+        background: #EAA000;
+        color: #222;
+    }
+
+    .feature-output {
+        margin-top: 15px;
+        padding: 14px;
+        background: #F4F5F7;
+        border-radius: 8px;
+        overflow-x: auto;
+    }
+
+    .feature-output[hidden] {
+        display: none;
+    }
+
+    .feature-output p {
+        margin: 9px 0;
+    }
+
+    .feature-output table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 500px;
+    }
+
+    .feature-output th,
+    .feature-output td {
+        padding: 10px;
+        text-align: left;
+        border-bottom: 1px solid #DDE3E8;
+    }
+
+    .feature-output th {
+        background: #3A0F34;
+        color: white;
+    }
+
+    .feature-form {
+        display: grid;
+        gap: 12px;
+        max-width: 450px;
+        margin-top: 15px;
+    }
+
+    .feature-form input,
+    .feature-form select,
+    .feature-form textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        box-sizing: border-box;
+    }
+
+    .feature-message {
+        margin-top: 12px;
+        font-weight: 600;
+    }
+
+    .action-grid a {
+        text-decoration: none;
+    }
+
+    #liveLocationMap {
+        height: 380px;
+        width: 100%;
+        border-radius: 10px;
+        margin-bottom: 15px;
+        z-index: 1;
+    }
+
+    #locationDetails {
+        margin-top: 12px;
+    }
+
+    /* TRIP STATUS MESSAGE */
+
+    #statusMessage {
+        margin-top: 15px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.5;
+        background: #F4F5F7;
+        color: #3A0F34;
+        border-left: 4px solid #EAA000;
+    }
+
+    #statusMessage:empty {
+        display: none;
+    }
+
+    /* TRIP COMPLETION REPORT */
+
+    .trip-report {
+        margin-top: 22px;
+        padding: 22px;
+        background: #ffffff;
+        border: 1px solid #DDE3E8;
+        border-left: 5px solid #3A0F34;
+        border-radius: 12px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+
+    .trip-report[hidden] {
+        display: none;
+    }
+
+    .trip-report h3 {
+        color: #3A0F34;
+        margin-top: 0;
+        margin-bottom: 8px;
+    }
+
+    .report-subtitle {
+        color: #666;
+        margin-bottom: 20px;
+    }
+
+    .report-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 14px;
+    }
+
+    .report-item {
+        padding: 17px;
+        background: #F4F5F7;
+        border-radius: 9px;
+        border: 1px solid #DDE3E8;
+    }
+
+    .report-item span {
+        display: block;
+        color: #666;
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .report-item strong {
+        display: block;
+        color: #3A0F34;
+        font-size: 22px;
+        overflow-wrap: anywhere;
+    }
+
+    .report-item.total {
+        background: #3A0F34;
+        border-color: #3A0F34;
+    }
+
+    .report-item.total span,
+    .report-item.total strong {
+        color: white;
+    }
+
+    .report-footer {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid #DDE3E8;
+        color: #555;
+        font-size: 13px;
+    }
+
+    .print-report-button {
+        margin-top: 20px;
+        padding: 11px 20px;
+        background: #3A0F34;
+        color: white;
+        border: none;
+        border-radius: 7px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.2s ease;
+    }
+
+    .print-report-button:hover {
+        background: #EAA000;
+        color: #3A0F34;
+    }
+
+    .print-report-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .print-report-button[hidden] {
+        display: none;
+    }
+
+    /* CUSTOM COMPLETE TRIP MODAL */
+
+    .trip-modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 10, 20, 0.65);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+        padding: 20px;
+    }
+
+    .trip-modal-overlay[hidden] {
+        display: none;
+    }
+
+    .trip-modal {
+        background: #ffffff;
+        width: 100%;
+        max-width: 420px;
+        padding: 28px;
+        border-radius: 16px;
+        text-align: center;
+        box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+        animation: tripModalAppear 0.2s ease;
+    }
+
+    @keyframes tripModalAppear {
+        from {
+            opacity: 0;
+            transform: translateY(15px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .trip-modal-icon {
+        width: 58px;
+        height: 58px;
+        background: #fff3d6;
+        color: #EAA000;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        font-weight: bold;
+        margin: 0 auto 18px;
+    }
+
+    .trip-modal h3 {
+        color: #3A0F34;
+        font-size: 21px;
+        margin: 0 0 12px;
+    }
+
+    .trip-modal p {
+        color: #666;
+        font-size: 14px;
+        line-height: 1.6;
+        margin-bottom: 24px;
+    }
+
+    .trip-modal-actions {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+    }
+
+    .trip-modal-actions button {
+        padding: 11px 22px;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.2s ease;
+    }
+
+    .trip-modal-cancel {
+        background: #DDE3E8;
+        color: #3A0F34;
+    }
+
+    .trip-modal-cancel:hover {
+        background: #cbd2d9;
+    }
+
+    .trip-modal-confirm {
+        background: #3A0F34;
+        color: white;
+    }
+
+    .trip-modal-confirm:hover {
+        background: #EAA000;
+        color: #3A0F34;
+    }
+
+    @media (max-width: 600px) {
+        .feature-panel {
+            padding: 14px;
+        }
+
+        #liveLocationMap {
+            height: 300px;
+        }
+
+        .trip-report {
+            padding: 15px;
+        }
+
+        .report-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .report-item strong {
+            font-size: 18px;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .trip-modal {
+            padding: 22px;
+        }
+
+        .trip-modal-actions {
+            flex-direction: column-reverse;
+        }
+
+        .trip-modal-actions button {
+            width: 100%;
+        }
+    }
+
+    @media (max-width: 380px) {
+        .report-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* PRINT ONLY THE COMPLETION REPORT */
+
+    @media print {
+
+        @page {
+            size: A4;
+            margin: 15mm;
+        }
+
+        body * {
+            visibility: hidden !important;
+        }
+
+        #tripReport:not([hidden]),
+        #tripReport:not([hidden]) * {
+            visibility: visible !important;
+        }
+
+        #tripReport:not([hidden]) {
+            display: block !important;
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            margin: 0;
+            padding: 25px;
+            border: 1px solid #ccc;
+            border-left: 5px solid #3A0F34;
+            border-radius: 0;
+            box-shadow: none;
+            background: white;
+            box-sizing: border-box;
+        }
+
+        #tripReport .print-report-button {
+            display: none !important;
+        }
+
+        #tripReport .report-item {
+            break-inside: avoid;
+        }
+
+        #tripReport .report-item.total {
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
+        }
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<div class="dashboard-container">
+
+    <aside class="sidebar">
+
+        <h2>TransitOS</h2>
+        <p class="sidebar-role">Conductor Portal</p>
+
+        <nav>
+
+            <a href="{{ url_for('dashboard') }}" class="active">
+                Dashboard
+            </a>
+
+            <a href="#assigned-bus">My Bus</a>
+            <a href="#assigned-route">My Route</a>
+
+            <a href="{{ url_for('trips') }}">
+                Trips & Schedules
+            </a>
+
+            <a href="{{ url_for('book_ticket') }}">
+                Book Ticket
+            </a>
+
+            <a href="#passenger-details">Passenger Details</a>
+            <a href="#seat-occupancy">Seat Availability</a>
+            <a href="#trip-management">Trip Management</a>
+            <a href="#live-location">Live Location</a>
+
+            <a href="{{ url_for('scanner_page') }}">
+                QR Pass Scanner
+            </a>
+
+        </nav>
+
+        <a href="{{ url_for('logout') }}" class="logout-link">
+            Logout
+        </a>
+
+    </aside>
+
+
+    <main class="dashboard-main">
+
+        <header class="dashboard-header">
+            <div>
+                <h1>Welcome, {{ conductor_name }}</h1>
+                <p>Here's your conductor dashboard.</p>
+            </div>
+        </header>
+
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <h3>Assigned Bus</h3>
+
+                {% if assigned_trip %}
+                    <h2>{{ assigned_trip.bus_name }}</h2>
+                    <p>{{ assigned_trip.registration_no }}</p>
+                {% else %}
+                    <p>No bus assigned.</p>
+                {% endif %}
+            </div>
+
+            <div class="stat-card">
+                <h3>Assigned Route</h3>
+
+                {% if assigned_trip %}
+                    <h2>{{ assigned_trip.route_no }}</h2>
+                    <p>{{ assigned_trip.route_name }}</p>
+                {% else %}
+                    <p>No route assigned.</p>
+                {% endif %}
+            </div>
+
+            <div class="stat-card">
+                <h3>Today's Trips</h3>
+                <h2>{{ trip_count }}</h2>
+                <a href="{{ url_for('trips') }}">View Trips</a>
+            </div>
+
+            <div class="stat-card">
+                <h3>Passengers</h3>
+                <h2>{{ passenger_count }}</h2>
+                <p>Today's confirmed and boarded bookings</p>
+            </div>
+
+        </section>
+
+
+        {% if assigned_trip %}
+
+        <input type="hidden"
+               id="tripId"
+               value="{{ assigned_trip.trip_id }}">
+
+
+        <section class="schedule-section">
+
+            <div class="section-heading">
+                <h2>Assigned Schedule</h2>
+
+                <a href="{{ url_for('trips') }}">
+                    View All Trips
+                </a>
+            </div>
+
+            <div class="schedule-card">
+
+                <h3>{{ assigned_trip.route_name }}</h3>
+
+                <p><strong>Bus:</strong> {{ assigned_trip.bus_name }}</p>
+                <p><strong>Registration:</strong> {{ assigned_trip.registration_no }}</p>
+                <p><strong>Departure:</strong> {{ assigned_trip.departure_time }}</p>
+                <p><strong>Trip Date:</strong> {{ assigned_trip.trip_date }}</p>
+                <p><strong>Status:</strong> {{ assigned_trip.status|capitalize }}</p>
+
+            </div>
+
+        </section>
+
+
+        <!-- MY BUS -->
+
+        <section class="feature-section" id="assigned-bus">
+
+            <h2>My Bus</h2>
+
+            <div class="feature-card">
+
+                <h3>{{ assigned_trip.bus_name }}</h3>
+                <p>{{ assigned_trip.registration_no }}</p>
+
+                <button class="feature-button" id="loadBus">
+                    View Bus Details
+                </button>
+
+                <div class="feature-output" id="busOutput" hidden></div>
+
+            </div>
+
+        </section>
+
+
+        <!-- MY ROUTE -->
+
+        <section class="feature-section" id="assigned-route">
+
+            <h2>My Route</h2>
+
+            <div class="feature-card">
+
+                <h3>{{ assigned_trip.route_name }}</h3>
+
+                <button class="feature-button" id="loadRoute">
+                    View Route and Stops
+                </button>
+
+                <div class="feature-output" id="routeOutput" hidden></div>
+
+            </div>
+
+        </section>
+
+
+        <!-- PASSENGER DETAILS -->
+
+        <section class="feature-section" id="passenger-details">
+
+            <h2>Passenger Details</h2>
+
+            <div class="feature-card">
+
+                <p>View passenger bookings and boarding status.</p>
+
+                <button class="feature-button" id="loadPassengers">
+                    View Passengers
+                </button>
+
+                <div class="feature-output" id="passengerOutput" hidden></div>
+
+            </div>
+
+        </section>
+
+
+        <!-- SEAT OCCUPANCY -->
+
+        <section class="feature-section" id="seat-occupancy">
+
+            <h2>Seat Availability</h2>
+
+            <div class="feature-card">
+
+                <p>Check booked and available seats for this trip.</p>
+
+                <button class="feature-button" id="loadOccupancy">
+                    Check Seat Occupancy
+                </button>
+
+                <div class="feature-output" id="occupancyOutput" hidden></div>
+
+            </div>
+
+        </section>
+
+
+        <!-- TRIP MANAGEMENT -->
+
+        <section class="feature-section" id="trip-management">
+
+            <h2>Trip Management</h2>
+
+            <div class="feature-grid">
+
+                <div class="feature-card">
+
+                    <h3>Trip Status</h3>
+
+                    <p>Manage your assigned trip.</p>
+
+                    <button class="feature-button" id="startTrip">
+                        Start Trip
+                    </button>
+
+                    <button class="feature-button secondary" id="completeTrip">
+                        Complete Trip
+                    </button>
+
+                    <p id="statusMessage" class="feature-message"></p>
+
+                </div>
+
+
+                <div class="feature-card">
+
+                    <h3>Report Delay</h3>
+
+                    <form id="delayForm" class="feature-form">
+
+                        <input type="number"
+                               id="delayMinutes"
+                               min="0"
+                               max="1440"
+                               placeholder="Delay in minutes"
+                               required>
+
+                        <textarea id="delayReason"
+                                  maxlength="150"
+                                  placeholder="Reason for delay"></textarea>
+
+                        <button type="submit" class="feature-button">
+                            Submit Delay
+                        </button>
+
+                    </form>
+
+                    <p id="delayMessage" class="feature-message"></p>
+
+                </div>
+
+            </div>
+
+
+            <!-- TRIP COMPLETION REPORT -->
+
+            <div class="trip-report" id="tripReport" hidden>
+
+                <h3>Trip Completion Report</h3>
+
+                <p class="report-subtitle">
+                    Final summary of your completed trip.
+                </p>
+
+                <div class="report-grid">
+
+                    <div class="report-item">
+                        <span>Total Tickets</span>
+                        <strong id="reportTotalTickets">0</strong>
+                    </div>
+
+                    <div class="report-item">
+                        <span>Passengers Boarded</span>
+                        <strong id="reportPassengers">0</strong>
+                    </div>
+
+                    <div class="report-item">
+                        <span>Unboarded Tickets</span>
+                        <strong id="reportUnboarded">0</strong>
+                    </div>
+
+                    <div class="report-item total">
+                        <span>Total Fare Collected</span>
+                        <strong id="reportTotalFare">₹0.00</strong>
+                    </div>
+
+                    <div class="report-item">
+                        <span>Cash Collected</span>
+                        <strong id="reportCash">₹0.00</strong>
+                    </div>
+
+                    <div class="report-item">
+                        <span>Online Payments</span>
+                        <strong id="reportOnline">₹0.00</strong>
+                    </div>
+
+                    <div class="report-item">
+                        <span>Pending Fare</span>
+                        <strong id="reportPending">₹0.00</strong>
+                    </div>
+
+                </div>
+
+                <div class="report-footer">
+                    <strong>Trip Status:</strong> Completed
+                </div>
+
+                <button type="button"
+                        class="print-report-button"
+                        id="viewFullTripReport"
+                        hidden>
+                    View Full Trip Report
+                </button>
+
+                <button type="button"
+                        class="print-report-button"
+                        id="printTripReport">
+                    Print Trip Report
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- LIVE LOCATION -->
+
+        <section class="feature-section" id="live-location">
+
+            <h2>Live Bus Location</h2>
+
+            <div class="feature-card">
+
+                <p>
+                    Update the bus's current location using your device's GPS.
+                </p>
+
+                <div class="feature-form">
+
+                    <label for="currentStop">Current Route Stop</label>
+
+                    <select id="currentStop">
+                        <option value="">Loading route stops...</option>
+                    </select>
+
+                    <label for="speed">Current Speed (km/h)</label>
+
+                    <input type="number"
+                           id="speed"
+                           min="0"
+                           max="200"
+                           value="32">
+
+                    <label for="trafficStatus">Traffic Status</label>
+
+                    <select id="trafficStatus">
+                        <option value="clear">Clear</option>
+                        <option value="moderate">Moderate</option>
+                        <option value="heavy">Heavy</option>
+                    </select>
+
+                    <textarea id="trafficNote"
+                              maxlength="150"
+                              placeholder="Traffic note (optional)"></textarea>
+
+                    <button type="button"
+                            class="feature-button"
+                            id="updateLocation">
+                        Update My Location
+                    </button>
+
+                    <button type="button"
+                            class="feature-button secondary"
+                            id="viewLocation">
+                        View Bus on Map
+                    </button>
+
+                </div>
+
+                <div class="feature-output" id="locationOutput" hidden>
+
+                    <h3>Live Bus Location</h3>
+
+                    <div id="liveLocationMap"></div>
+
+                    <div id="locationDetails"></div>
+
+                </div>
+
+                <p id="locationMessage" class="feature-message"></p>
+
+            </div>
+
+        </section>
+
+
+        {% else %}
+
+        <div class="schedule-card">
+            <h2>No Upcoming Trip Assigned</h2>
+            <p>Your assigned bus and route details will appear here when a trip is assigned.</p>
+        </div>
+
+        {% endif %}
+
+
+        <!-- QUICK ACTIONS -->
+
+        <section class="quick-actions">
+
+            <h2>Quick Actions</h2>
+
+            <div class="action-grid">
+
+                <a href="{{ url_for('book_ticket') }}">
+                    Book Passenger Ticket
+                </a>
+
+                <a href="{{ url_for('trips') }}">
+                    View Assigned Trips
+                </a>
+
+                <a href="{{ url_for('scanner_page') }}">
+                    QR Pass Scanner
+                </a>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<!-- CUSTOM COMPLETE TRIP CONFIRMATION MODAL -->
+
+<div class="trip-modal-overlay"
+     id="completeTripModal"
+     hidden>
+
+    <div class="trip-modal">
+
+        <div class="trip-modal-icon">!</div>
+
+        <h3>Complete This Trip?</h3>
+
+        <p>
+            Are you sure you want to complete this trip?
+            A final trip report will be generated.
+        </p>
+
+        <div class="trip-modal-actions">
+
+            <button type="button"
+                    class="trip-modal-cancel"
+                    id="cancelCompleteTrip">
+                Cancel
+            </button>
+
+            <button type="button"
+                    class="trip-modal-confirm"
+                    id="confirmCompleteTrip">
+                Yes, Complete Trip
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+const tripId = document.getElementById("tripId")?.value;
+
+
+/* MAP VARIABLES */
+
+let liveMap = null;
+let busMarker = null;
+
+
+/* COMMON HELPERS */
+
+function showMessage(id, message) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = message;
+}
+
+
+function addText(parent, label, value) {
+
+    const paragraph = document.createElement("p");
+
+    const strong = document.createElement("strong");
+    strong.textContent = label + ": ";
+
+    const span = document.createElement("span");
+    span.textContent = value ?? "-";
+
+    paragraph.append(strong, span);
+    parent.appendChild(paragraph);
+}
+
+
+async function getAPI(url, options = {}) {
+
+    const response = await fetch(url, options);
+
+    let data;
+
+    try {
+        data = await response.json();
+    } catch (error) {
+        throw new Error("Server returned an invalid response.");
+    }
+
+    if (!response.ok) {
+        throw new Error(data.error || data.message || "Something went wrong.");
+    }
+
+    return data;
+}
+
+
+/* BOARDING NOTIFICATION */
+
+function showBoardingNotification(message, type = "success") {
+
+    const output = document.getElementById("passengerOutput");
+
+    if (!output) return;
+
+    const oldMessage = document.getElementById("boardingNotification");
+
+    if (oldMessage) {
+        oldMessage.remove();
+    }
+
+    const notification = document.createElement("div");
+
+    notification.id = "boardingNotification";
+    notification.className = `boarding-notification ${type}`;
+
+    notification.textContent =
+        (type === "success" ? "✓ " : "⚠ ") + message;
+
+    output.insertBefore(notification, output.firstChild);
+}
+
+
+/* MY BUS */
+
+document.getElementById("loadBus")?.addEventListener("click", async function () {
+
+    const output = document.getElementById("busOutput");
+
+    this.disabled = true;
+    output.hidden = false;
+    output.textContent = "Loading bus details...";
+
+    try {
+
+        const data = await getAPI(`/api/my-bus/${tripId}`);
+        const bus = data.bus;
+
+        output.replaceChildren();
+
+        addText(output, "Bus Name", bus.bus_name);
+        addText(output, "Registration", bus.registration_no);
+        addText(output, "Bus Type", bus.bus_type);
+        addText(output, "Seat Type", bus.seat_type);
+        addText(output, "Total Seats", bus.total_seats);
+        addText(output, "Standing Capacity", bus.standing_capacity);
+
+        [
+            ["AC", bus.has_ac],
+            ["Wi-Fi", bus.has_wifi],
+            ["Charging", bus.has_charging],
+            ["GPS", bus.has_gps],
+            ["Women Seats", bus.has_women_seats]
+        ].forEach(([label, value]) => {
+
+            addText(
+                output,
+                label,
+                value == null
+                    ? "Not specified"
+                    : Number(value) === 1
+                        ? "Available"
+                        : "Not Available"
+            );
+
+        });
+
+        addText(output, "Bus Status", bus.bus_status);
+
+    } catch (error) {
+
+        output.textContent = error.message;
+
+    } finally {
+
+        this.disabled = false;
+
+    }
+
+});
+
+
+/* MY ROUTE AND STOPS */
+
+async function loadRouteStops() {
+
+    const select = document.getElementById("currentStop");
+
+    if (!select || !tripId) return;
+
+    try {
+
+        const data = await getAPI(`/api/my-route/${tripId}`);
+
+        select.replaceChildren();
+
+        if (!data.stops || data.stops.length === 0) {
+
+            select.add(new Option("No route stops available", ""));
+            return;
+
+        }
+
+        data.stops.forEach(stop => {
+
+            select.add(
+                new Option(
+                    `${stop.seq}. ${stop.stop_name}`,
+                    stop.seq
+                )
+            );
+
+        });
+
+    } catch (error) {
+
+        console.error("Route stops loading error:", error);
+
+        select.replaceChildren(
+            new Option("Unable to load route stops", "")
+        );
+
+    }
+
+}
+
+
+document.getElementById("loadRoute")?.addEventListener("click", async function () {
+
+    const output = document.getElementById("routeOutput");
+
+    this.disabled = true;
+    output.hidden = false;
+    output.textContent = "Loading route...";
+
+    try {
+
+        const data = await getAPI(`/api/my-route/${tripId}`);
+
+        output.replaceChildren();
+
+        addText(output, "Route Number", data.route.route_no);
+        addText(output, "Route Name", data.route.route_name);
+        addText(output, "Trip Date", data.route.trip_date);
+        addText(output, "Departure", data.route.departure_time);
+
+        const heading = document.createElement("h3");
+        heading.textContent = "Route Stops";
+        output.appendChild(heading);
+
+        data.stops.forEach(stop => {
+
+            const item = document.createElement("p");
+
+            item.textContent =
+                `${stop.seq}. ${stop.stop_name} - ${stop.distance_km ?? "-"} km`;
+
+            output.appendChild(item);
+
+        });
+
+        const select = document.getElementById("currentStop");
+
+        select.replaceChildren();
+
+        data.stops.forEach(stop => {
+
+            select.add(
+                new Option(
+                    `${stop.seq}. ${stop.stop_name}`,
+                    stop.seq
+                )
+            );
+
+        });
+
+    } catch (error) {
+
+        output.textContent = error.message;
+
+    } finally {
+
+        this.disabled = false;
+
+    }
+
+});
+
+
+/* PASSENGER DETAILS AND BOARDING */
+
+document.getElementById("loadPassengers")?.addEventListener("click", async function () {
+
+    const output = document.getElementById("passengerOutput");
+
+    this.disabled = true;
+    output.hidden = false;
+
+    const existingNotification = document.getElementById("boardingNotification");
+
+    const existingMessage = existingNotification
+        ? existingNotification.textContent
+        : null;
+
+    const existingType = existingNotification
+        ? (existingNotification.classList.contains("error") ? "error" : "success")
+        : "success";
+
+    output.replaceChildren();
+
+    if (existingMessage) {
+        showBoardingNotification(existingMessage, existingType);
+    }
+
+    const loading = document.createElement("p");
+    loading.textContent = "Loading passengers...";
+    output.appendChild(loading);
+
+    try {
+
+        const data = await getAPI(`/api/trips/${tripId}/passengers`);
+
+        output.replaceChildren();
+
+        const heading = document.createElement("h3");
+        heading.textContent = `Total Passengers: ${data.total_passengers}`;
+
+        output.appendChild(heading);
+
+        if (!data.passengers.length) {
+
+            addText(output, "Bookings", "No passengers found.");
+            return;
+
+        }
+
+        const table = document.createElement("table");
+        const header = document.createElement("tr");
+
+        [
+            "Booking Code",
+            "Passenger",
+            "Mobile",
+            "Seat",
+            "From",
+            "To",
+            "Status",
+            "Action"
+        ].forEach(name => {
+
+            const th = document.createElement("th");
+            th.textContent = name;
+            header.appendChild(th);
+
+        });
+
+        table.appendChild(header);
+
+        data.passengers.forEach(passenger => {
+
+            const row = document.createElement("tr");
+
+            [
+                passenger.booking_code,
+                passenger.passenger_name,
+                passenger.passenger_mobile,
+                passenger.seat_no,
+                passenger.from_stop,
+                passenger.to_stop
+            ].forEach(value => {
+
+                const cell = document.createElement("td");
+                cell.textContent = value ?? "-";
+                row.appendChild(cell);
+
+            });
+
+            const statusCell = document.createElement("td");
+            statusCell.textContent = passenger.status ?? "-";
+            row.appendChild(statusCell);
+
+            const actionCell = document.createElement("td");
+
+            if (passenger.status === "confirmed") {
+
+                const boardButton = document.createElement("button");
+
+                boardButton.type = "button";
+                boardButton.className = "feature-button";
+                boardButton.textContent = "Mark Boarded";
+
+                boardButton.addEventListener("click", async function () {
+
+                    boardButton.disabled = true;
+                    boardButton.textContent = "Updating...";
+
+                    try {
+
+                        const result = await getAPI(
+                            `/api/trips/${tripId}/boardings/${encodeURIComponent(passenger.booking_code)}`,
+                            { method: "POST" }
+                        );
+
+                        statusCell.textContent = "boarded";
+                        actionCell.textContent = "Boarded";
+
+                        showBoardingNotification(
+                            result.message || "Passenger marked as boarded successfully.",
+                            "success"
+                        );
+
+                    } catch (error) {
+
+                        showBoardingNotification(
+                            error.message,
+                            "error"
+                        );
+
+                        boardButton.disabled = false;
+                        boardButton.textContent = "Mark Boarded";
+
+                    }
+
+                });
+
+                actionCell.appendChild(boardButton);
+
+            } else {
+
+                actionCell.textContent = passenger.status ?? "-";
+
+            }
+
+            row.appendChild(actionCell);
+            table.appendChild(row);
+
+        });
+
+        output.appendChild(table);
+
+    } catch (error) {
+
+        output.textContent = error.message;
+
+    } finally {
+
+        this.disabled = false;
+
+    }
+
+});
+
+
+/* SEAT OCCUPANCY */
+
+document.getElementById("loadOccupancy")?.addEventListener("click", async function () {
+
+    const output = document.getElementById("occupancyOutput");
+
+    this.disabled = true;
+    output.hidden = false;
+    output.textContent = "Checking seat occupancy...";
+
+    try {
+
+        const data = await getAPI(`/api/trips/${tripId}/occupancy`);
+
+        output.replaceChildren();
+
+        addText(output, "Total Seats", data.total_seats);
+        addText(output, "Booked Seats", data.booked_seats);
+        addText(output, "Available Seats", data.available_seats);
+
+    } catch (error) {
+
+        output.textContent = error.message;
+
+    } finally {
+
+        this.disabled = false;
+
+    }
+
+});
+
+
+/* TRIP COMPLETION REPORT */
+
+function formatRupees(amount) {
+
+    const value = Number(amount);
+
+    if (!Number.isFinite(value)) {
+        return "₹0.00";
+    }
+
+    return "₹" + value.toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+}
+
+
+function displayTripReport(report) {
+
+    if (!report) {
+        throw new Error(
+            "Trip completed, but the report was not returned by the server."
+        );
+    }
+
+    document.getElementById("reportTotalTickets").textContent =
+        report.total_tickets ?? 0;
+
+    document.getElementById("reportPassengers").textContent =
+        report.passengers_boarded ?? 0;
+
+    document.getElementById("reportUnboarded").textContent =
+        report.unboarded_tickets ?? 0;
+
+    /* Correct backend field names */
+
+    document.getElementById("reportTotalFare").textContent =
+        formatRupees(report.total_collected);
+
+    document.getElementById("reportCash").textContent =
+        formatRupees(report.cash_collected);
+
+    document.getElementById("reportOnline").textContent =
+        formatRupees(report.online_collected);
+
+    document.getElementById("reportPending").textContent =
+        formatRupees(report.pending_amount);
+
+    const reportBox = document.getElementById("tripReport");
+
+    reportBox.hidden = false;
+
+    reportBox.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+
+}
+
+
+/* PRINT TRIP COMPLETION REPORT */
+
+document.getElementById("printTripReport")?.addEventListener(
+    "click",
+    function () {
+
+        const report = document.getElementById("tripReport");
+
+        if (!report || report.hidden) {
+            alert("Please generate the trip report first.");
+            return;
+        }
+
+        window.print();
+
+    }
+);
+
+
+/* START AND COMPLETE TRIP */
+
+async function updateTripStatus(status) {
+
+    const message = document.getElementById("statusMessage");
+
+    const startButton = document.getElementById("startTrip");
+    const completeButton = document.getElementById("completeTrip");
+
+    if (!tripId) {
+        message.textContent = "No assigned trip found.";
+        return;
+    }
+
+    startButton.disabled = true;
+    completeButton.disabled = true;
+
+    message.textContent = status === "running"
+        ? "Starting trip..."
+        : "Completing trip and generating report...";
+
+    try {
+
+        const data = await getAPI(
+            `/api/trips/${tripId}/status`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ status })
+            }
+        );
+
+        message.textContent = data.message;
+
+        if (status === "completed") {
+
+            displayTripReport(data.report);
+
+            /* OPEN DETAILED TRIP REPORT */
+
+            const fullReportButton =
+                document.getElementById("viewFullTripReport");
+
+            if (data.report_url) {
+
+                fullReportButton.hidden = false;
+
+                fullReportButton.onclick = function () {
+                    window.location.href = data.report_url;
+                };
+
+            } else {
+
+                fullReportButton.hidden = true;
+
+            }
+
+            completeButton.textContent = "Trip Completed";
+            completeButton.disabled = true;
+
+            startButton.disabled = true;
+
+        } else {
+
+            setTimeout(() => location.reload(), 1200);
+
+        }
+
+    } catch (error) {
+
+        message.textContent = error.message;
+
+        startButton.disabled = false;
+        completeButton.disabled = false;
+
+    }
+
+}
+
+
+/* START TRIP BUTTON */
+
+document.getElementById("startTrip")?.addEventListener(
+    "click",
+    () => updateTripStatus("running")
+);
+
+
+/* CUSTOM COMPLETE TRIP CONFIRMATION */
+
+const completeTripModal =
+    document.getElementById("completeTripModal");
+
+const confirmCompleteTrip =
+    document.getElementById("confirmCompleteTrip");
+
+const cancelCompleteTrip =
+    document.getElementById("cancelCompleteTrip");
+
+
+document.getElementById("completeTrip")?.addEventListener(
+    "click",
+    function () {
+
+        completeTripModal.hidden = false;
+
+    }
+);
+
+
+cancelCompleteTrip.addEventListener("click", function () {
+
+    completeTripModal.hidden = true;
+
+});
+
+
+confirmCompleteTrip.addEventListener("click", async function () {
+
+    completeTripModal.hidden = true;
+
+    await updateTripStatus("completed");
+
+});
+
+
+/* REPORT TRIP DELAY */
+
+document.getElementById("delayForm")?.addEventListener("submit", async function (event) {
+
+    event.preventDefault();
+
+    const delay = document.getElementById("delayMinutes").value;
+    const reason = document.getElementById("delayReason").value;
+
+    try {
+
+        const data = await getAPI(
+            `/api/trips/${tripId}/delay`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    delay_min: delay,
+                    reason: reason
+                })
+            }
+        );
+
+        showMessage("delayMessage", data.message);
+        this.reset();
+
+    } catch (error) {
+
+        showMessage("delayMessage", error.message);
+
+    }
+
+});
+
+
+/* INITIALIZE BUS MAP */
+
+function initializeBusMap(lat, lng) {
+
+    const mapContainer = document.getElementById("liveLocationMap");
+
+    if (!mapContainer) {
+        throw new Error("Map container not found.");
+    }
+
+    if (liveMap) {
+        liveMap.remove();
+        liveMap = null;
+        busMarker = null;
+    }
+
+    liveMap = L.map(mapContainer).setView(
+        [lat, lng],
+        15
+    );
+
+    L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }
+    ).addTo(liveMap);
+
+    busMarker = L.marker([lat, lng])
+        .addTo(liveMap)
+        .bindPopup("<strong>TransitOS Bus</strong><br>Current Location");
+
+    busMarker.openPopup();
+
+    setTimeout(() => {
+        liveMap.invalidateSize();
+    }, 200);
+
+}
+
+
+/* UPDATE BUS MARKER */
+
+function updateBusMap(lat, lng) {
+
+    if (!liveMap || !busMarker) {
+        initializeBusMap(lat, lng);
+        return;
+    }
+
+    busMarker.setLatLng([lat, lng]);
+
+    liveMap.setView(
+        [lat, lng],
+        15
+    );
+
+    busMarker.openPopup();
+
+}
+
+
+/* DISPLAY LOCATION DETAILS */
+
+function displayLocationDetails(location) {
+
+    const details = document.getElementById("locationDetails");
+
+    details.replaceChildren();
+
+    addText(
+        details,
+        "Speed",
+        location.speed_kmh != null
+            ? `${location.speed_kmh} km/h`
+            : "-"
+    );
+
+    addText(details, "Traffic", location.traffic_status);
+    addText(details, "Traffic Note", location.traffic_note);
+
+    addText(
+        details,
+        "Current Stop",
+        location.current_stop ?? location.stop_name
+    );
+
+    addText(details, "Last Updated", location.updated_at);
+
+}
+
+
+/* UPDATE LIVE LOCATION */
+
+document.getElementById("updateLocation")?.addEventListener("click", function () {
+
+    const message = document.getElementById("locationMessage");
+    const stopSelect = document.getElementById("currentStop");
+
+    if (!tripId) {
+
+        message.textContent = "No assigned trip found.";
+        return;
+
+    }
+
+    if (!stopSelect || !stopSelect.value) {
+
+        message.textContent = "Please select a route stop first.";
+        return;
+
+    }
+
+    if (!navigator.geolocation) {
+
+        message.textContent = "GPS is not supported by this browser.";
+        return;
+
+    }
+
+    message.textContent = "Getting your GPS location...";
+
+    navigator.geolocation.getCurrentPosition(
+
+        async function (position) {
+
+            try {
+
+                const data = await getAPI(
+                    `/api/trips/${tripId}/location`,
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+
+                        body: JSON.stringify({
+
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude,
+
+                            speed_kmh: Number(
+                                document.getElementById("speed").value
+                            ),
+
+                            current_stop_seq: Number(stopSelect.value),
+
+                            traffic_status:
+                                document.getElementById("trafficStatus").value,
+
+                            traffic_note:
+                                document.getElementById("trafficNote").value
+
+                        })
+                    }
+                );
+
+                console.log("LOCATION UPDATE RESPONSE:", data);
+
+                message.textContent =
+                    data.message || "Location updated successfully.";
+
+            } catch (error) {
+
+                console.error("Location update error:", error);
+                message.textContent = error.message;
+
+            }
+
+        },
+
+        function (error) {
+
+            message.textContent =
+                "Unable to get GPS location: " + error.message;
+
+        },
+
+        {
+            enableHighAccuracy: true,
+            timeout: 15000
+        }
+
+    );
+
+});
+
+
+/* VIEW BUS ON MAP */
+
+document.getElementById("viewLocation")?.addEventListener(
+    "click",
+    async function () {
+
+        const output = document.getElementById("locationOutput");
+        const message = document.getElementById("locationMessage");
+
+        output.hidden = false;
+
+        message.textContent = "Loading bus location...";
+
+        try {
+
+            const data = await getAPI(
+                `/api/trips/${tripId}/location`
+            );
+
+            console.log("LIVE LOCATION RESPONSE:", data);
+
+            const location = data.location || data;
+
+            const lat = Number(location.lat);
+            const lng = Number(location.lng);
+
+            if (
+                location.lat == null ||
+                location.lng == null ||
+                !Number.isFinite(lat) ||
+                !Number.isFinite(lng) ||
+                lat < -90 ||
+                lat > 90 ||
+                lng < -180 ||
+                lng > 180
+            ) {
+
+                throw new Error("Valid GPS coordinates are not available.");
+
+            }
+
+            initializeBusMap(lat, lng);
+
+            displayLocationDetails(location);
+
+            message.textContent = "Bus location loaded successfully.";
+
+        } catch (error) {
+
+            console.error("Live location retrieval error:", error);
+
+            message.textContent = error.message;
+
+        }
+
+    }
+);
+
+
+/* LOAD ROUTE STOPS WHEN DASHBOARD OPENS */
+
+if (tripId) {
+    loadRouteStops();
+}
+
+</script>
+
+{% endblock %}

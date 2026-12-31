@@ -1,0 +1,102 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Trips | TransitOS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="trips-container">
+
+    <header class="trips-header">
+        <div>
+            <h1>TransitOS</h1>
+            <h2>My Assigned Trips</h2>
+            <p>Welcome, {{ session['conductor_name'] }}</p>
+        </div>
+
+        <a href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+    </header>
+
+    <section class="trips-list">
+
+        {% if assigned_trips %}
+
+            {% for trip in assigned_trips %}
+
+                <div class="trip-card">
+
+                    <div class="trip-card-header">
+                        <h3>{{ trip.route_name }}</h3>
+
+                        <span class="trip-status {{ trip.status }}">
+                            {{ trip.status|capitalize }}
+                        </span>
+                    </div>
+
+                    <div class="trip-info">
+
+                        <p>
+                            <strong>Bus:</strong>
+                            {{ trip.bus_name }}
+                        </p>
+
+                        <p>
+                            <strong>Registration:</strong>
+                            {{ trip.registration_no }}
+                        </p>
+
+                        <p>
+                            <strong>Route Number:</strong>
+                            {{ trip.route_no }}
+                        </p>
+
+                        <p>
+                            <strong>Trip Date:</strong>
+                            {{ trip.trip_date }}
+                        </p>
+
+                        <p>
+                            <strong>Departure:</strong>
+                            {{ trip.departure_time }}
+                        </p>
+
+                        <p>
+                            <strong>Status:</strong>
+                            {{ trip.status|capitalize }}
+                        </p>
+
+                        <p>
+                            <strong>Delay:</strong>
+                            {{ trip.delay_min }} minutes
+                        </p>
+
+                    </div>
+
+                    <a href="{{ url_for('book_ticket') }}">
+                        Book Passenger Ticket
+                    </a>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="no-trips">
+                <h3>No Assigned Trips</h3>
+                <p>You currently have no upcoming trips assigned.</p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+</div>
+
+</body>
+</html>

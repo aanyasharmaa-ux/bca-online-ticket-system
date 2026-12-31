@@ -1,0 +1,313 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}TransitOS | Conductor Portal{% endblock %}</title>
+
+    <!-- Main Conductor CSS -->
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        :root {
+            --ice-silver: #DDE3E8;
+            --aubergine: #3A0F34;
+            --aubergine-dark: #290A25;
+            --marigold: #EAA000;
+            --marigold-hover: #D28E00;
+            --white: #FFFFFF;
+            --ink: #221A24;
+            --muted: #5F5863;
+            --line: #C9D2DC;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Floating Ask TransitOS AI Widget */
+
+        .chat-fab {
+            position: fixed;
+            right: 22px;
+            bottom: 22px;
+            z-index: 60;
+            background: var(--aubergine);
+            color: var(--white);
+            border: 2px solid var(--marigold);
+            border-radius: 999px;
+            padding: 11px 18px;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 10px 24px rgba(58, 15, 52, 0.28);
+        }
+
+        .chat-fab:hover {
+            background: var(--aubergine-dark);
+        }
+
+        .user-dot {
+            width: 9px;
+            height: 9px;
+            background: var(--marigold);
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .chat-panel {
+            position: fixed;
+            right: 22px;
+            bottom: 76px;
+            z-index: 65;
+            width: 350px;
+            max-width: calc(100vw - 28px);
+            background: var(--white);
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            box-shadow: 0 18px 40px rgba(25, 8, 22, 0.28);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-head {
+            background: var(--aubergine);
+            color: var(--white);
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chat-head strong {
+            font-size: 14px;
+        }
+
+        .chat-head small {
+            display: block;
+            color: var(--marigold);
+            font-size: 11px;
+            margin-top: 3px;
+        }
+
+        .chat-head .modal-close {
+            background: transparent;
+            border: none;
+            color: var(--white);
+            font-size: 25px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .chat-chips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            padding: 10px 12px;
+            background: var(--ice-silver);
+            border-bottom: 1px solid var(--line);
+        }
+
+        .chat-chip {
+            background: var(--white);
+            color: var(--aubergine);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .chat-chip:hover {
+            background: var(--aubergine);
+            color: var(--white);
+        }
+
+        .chat-messages {
+            height: 240px;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: #F8FAFC;
+        }
+
+        .chat-msg {
+            padding: 9px 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.45;
+            max-width: 88%;
+            overflow-wrap: anywhere;
+        }
+
+        .chat-msg.bot {
+            align-self: flex-start;
+            background: var(--white);
+            border: 1px solid var(--line);
+            color: var(--ink);
+        }
+
+        .chat-msg.user {
+            align-self: flex-end;
+            background: var(--aubergine);
+            color: var(--white);
+        }
+
+        .chat-form {
+            display: flex;
+            gap: 8px;
+            padding: 10px 12px;
+            border-top: 1px solid var(--line);
+            background: var(--white);
+        }
+
+        .chat-form input {
+            flex: 1;
+            min-width: 0;
+            padding: 9px 11px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            outline: none;
+            font-size: 13px;
+        }
+
+        .chat-form input:focus {
+            border-color: var(--aubergine);
+        }
+
+        .chat-form button {
+            background: var(--aubergine);
+            color: var(--white);
+            border: none;
+            border-radius: 7px;
+            padding: 8px 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .chat-form button:hover {
+            background: var(--aubergine-dark);
+        }
+
+        @media (max-width: 480px) {
+            .chat-fab {
+                right: 14px;
+                bottom: 14px;
+            }
+
+            .chat-panel {
+                right: 14px;
+                bottom: 70px;
+            }
+        }
+    </style>
+
+    {% block styles %}{% endblock %}
+
+</head>
+
+<body>
+
+    <!-- Main Page Content -->
+    {% block content %}{% endblock %}
+
+
+    <!-- TransitOS AI Chatbot -->
+    {% if session.get('conductor_id') %}
+
+    <button type="button" id="chat-fab" class="chat-fab">
+        <span class="user-dot"></span>
+        <span>🤖 Ask TransitOS</span>
+    </button>
+
+    <div id="chat-panel" class="chat-panel hidden">
+
+        <div class="chat-head">
+            <div>
+                <strong>TransitOS AI Help</strong>
+                <small>Ask about buses, fares, passes &amp; help</small>
+            </div>
+
+            <button type="button" id="chat-close"
+                    class="modal-close">&times;</button>
+        </div>
+
+        <div class="chat-chips">
+
+            <button type="button"
+                    class="chat-chip portal-chip"
+                    data-q="Today's buses?">
+                Today's buses?
+            </button>
+
+            <button type="button"
+                    class="chat-chip portal-chip"
+                    data-q="Fare from ISBT Shimla to Theog">
+                Shimla → Theog fare?
+            </button>
+
+            <button type="button"
+                    class="chat-chip portal-chip"
+                    data-q="Bus pass types?">
+                Bus passes?
+            </button>
+
+            <button type="button"
+                    class="chat-chip portal-chip"
+                    data-q="How to book a seat?">
+                How to book?
+            </button>
+
+        </div>
+
+        <div id="chat-messages" class="chat-messages">
+
+            <div class="chat-msg bot">
+                Hi! I am your TransitOS Conductor Assistant.
+                Ask me about buses, trips, passengers, fares,
+                QR verification or bus passes.
+            </div>
+
+        </div>
+
+        <form id="chat-form" class="chat-form">
+
+            <input
+                id="chat-input"
+                type="text"
+                maxlength="300"
+                required
+                placeholder="Ask a question..."
+            >
+
+            <button type="submit">Send</button>
+
+        </form>
+
+    </div>
+
+    {% endif %}
+
+
+    <!-- Page-specific JavaScript -->
+    {% block scripts %}{% endblock %}
+
+
+    <!-- Conductor AI Chatbot JavaScript -->
+    {% if session.get('conductor_id') %}
+    <script src="{{ url_for('static', filename='assistant_ui.js') }}"></script>
+    {% endif %}
+
+</body>
+</html>

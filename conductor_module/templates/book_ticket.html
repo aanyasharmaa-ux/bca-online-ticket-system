@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Ticket | TransitOS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="booking-container">
+
+    <div class="booking-header">
+        <h1>TransitOS</h1>
+        <h2>Book Passenger Ticket</h2>
+        <p>Enter passenger and journey details to generate a digital ticket.</p>
+    </div>
+
+    <form action="{{ url_for('book_ticket') }}" method="POST" id="bookingForm">
+
+        <!-- SELECT TRIP -->
+        <div class="form-group">
+            <label for="trip_id">Select Assigned Trip</label>
+
+            <select name="trip_id" id="trip_id" required>
+                <option value="">Choose a trip</option>
+
+                {% for trip in assigned_trips %}
+                <option value="{{ trip.trip_id }}">
+                    {{ trip.bus_name }} -
+                    {{ trip.registration_no }} |
+                    {{ trip.route_name }} |
+                    {{ trip.departure_time }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <!-- PASSENGER DETAILS -->
+        <h3>Passenger Details</h3>
+
+        <div class="form-group">
+            <label for="passenger_name">Passenger Name</label>
+            <input
+                type="text"
+                name="passenger_name"
+                id="passenger_name"
+                placeholder="Enter passenger name"
+                maxlength="100"
+                required
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="passenger_mobile">Mobile Number</label>
+            <input
+                type="tel"
+                name="passenger_mobile"
+                id="passenger_mobile"
+                placeholder="Enter 10-digit mobile number"
+                inputmode="numeric"
+                pattern="[0-9]{10}"
+                maxlength="10"
+                required
+            >
+        </div>
+
+        <!-- JOURNEY DETAILS -->
+        <h3>Journey Details</h3>
+
+        <div class="form-group">
+            <label for="from_seq">Boarding Stop</label>
+            <select name="from_seq" id="from_seq" required disabled>
+                <option value="">Select boarding stop</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="to_seq">Destination Stop</label>
+            <select name="to_seq" id="to_seq" required disabled>
+                <option value="">Select destination</option>
+            </select>
+        </div>
+
+        <!-- SEAT DETAILS -->
+        <div class="form-group">
+            <label for="seat_no">Available Seat</label>
+            <select name="seat_no" id="seat_no" required disabled>
+                <option value="">Select journey stops first</option>
+            </select>
+        </div>
+
+        <!-- OPTIONAL BUS PASS CONCESSION -->
+        <h3>Bus Pass Concession (Optional)</h3>
+
+        <div class="form-group">
+            <label for="pass_code">Pass Code or Pass QR Token</label>
+            <input
+                type="text"
+                name="pass_code"
+                id="pass_code"
+                placeholder="Auto-filled from scanner, or enter pass code"
+                maxlength="128"
+            >
+            <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+                <a href="{{ url_for('scanner_page') }}">Scan Pass QR</a>
+                <button type="button" id="applyPassButton">Apply Pass</button>
+                <button type="button" id="clearPassButton">Clear</button>
+            </div>
+            <small id="passStatus"></small>
+        </div>
+
+        <!-- FARE -->
+        <div class="fare-box">
+            <p>Ticket Fare</p>
+            <h2 id="fare">₹0.00</h2>
+            <small id="fareBreakdown" style="display: block;"></small>
+            <small id="fareNote">Select boarding and destination stops to see fare.</small>
+        </div>
+
+        <!-- PAYMENT DETAILS -->
+        <h3>Payment Details</h3>
+
+        <div class="form-group">
+            <label for="payment_method">Payment Method</label>
+
+            <select name="payment_method" id="payment_method" required>
+                <option value="">Select payment method</option>
+                <option value="cash_on_bus">Cash</option>
+                <option value="upi_qr">UPI</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>
+                <input
+                    type="checkbox"
+                    name="payment_confirmed"
+                    value="yes"
+                    id="payment_confirmed"
+                    required
+                >
+                I confirm that the passenger's payment has been received.
+            </label>
+        </div>
+
+        <button type="submit" id="bookButton" disabled>
+            Confirm Booking
+        </button>
+
+    </form>
+
+    <a href="{{ url_for('dashboard') }}" class="back-link">
+        ← Back to Dashboard
+    </a>
+
+</div>
+
+
+<script>
+const tripSelect = document.getElementById("trip_id");
+const nameInput = document.getElementById("passenger_name");
+const fromSelect = document.getElementById("from_seq");
+const toSelect = document.getElementById("to_seq");
+const seatSelect = document.getElementById("seat_no");
+const passInput = document.getElementById("pass_code");
+const applyPassButton = document.getElementById("applyPassButton");
+const clearPassButton = document.getElementById("clearPassButton");
+const passStatus = document.getElementById("passStatus");
+const fareDisplay = document.getElementById("fare");
+const fareBreakdown = document.getElementById("fareBreakdown");
+const fareNote = document.getElementById("fareNote");
+const bookButton = document.getElementById("bookButton");
+const bookingForm = document.getElementById("bookingForm");
+
+let stops = [];
+let hasValidFare = false;
+let appliedPassCode = "";
+let stopsRequestId = 0;
+let journeyRequestId = 0;
+let fareRequestId = 0;
+
+function resetSelect(select, message) {
+    select.innerHTML = `<option value="">${message}</option>`;
+    select.disabled = true;
+}
+
+function setPassStatus(message = "", color = "") {
+    passStatus.textContent = message;
+    passStatus.style.color = color;
+}
+
+function resetFare(
+    text = "₹0.00",
+    note = "Select boarding and destination stops to see fare."
+) {
+    hasValidFare = false;
+    fareDisplay.textContent = text;
+    fareBreakdown.textContent = "";
+    fareNote.textContent = note;
+}
+
+function updateBookButton() {
+    bookButton.disabled = !(seatSelect.value && hasValidFare);
+}
+
+async function parseJsonSafe(response) {
+    try {
+        return await response.json();
+    } catch {
+        return {};
+    }
+}
+
+async function refreshFare(showPassErrors = true) {
+    const tripId = tripSelect.value;
+    const fromRaw = fromSelect.value;
+    const toRaw = toSelect.value;
+    const reqId = ++fareRequestId;
+
+    if (!tripId || fromRaw === "" || toRaw === "") {
+        resetFare();
+        updateBookButton();
+        return;
+    }
+
+    const fromSeq = Number(fromRaw);
+    const toSeq = Number(toRaw);
+
+    if (Number.isNaN(fromSeq) || Number.isNaN(toSeq) || fromSeq >= toSeq) {
+        resetFare("₹0.00", "Destination stop must be after boarding stop.");
+        updateBookButton();
+        return;
+    }
+
+    const codeToCheck = appliedPassCode;
+    fareDisplay.textContent = "Loading...";
+    fareBreakdown.textContent = "";
+    fareNote.textContent = codeToCheck
+        ? "Verifying pass concession..."
+        : "Fetching exact fare from server...";
+    hasValidFare = false;
+    updateBookButton();
+
+    const params = new URLSearchParams({
+        from_seq: String(fromSeq),
+        to_seq: String(toSeq)
+    });
+    if (codeToCheck) {
+        params.set("pass_code", codeToCheck);
+    }
+
+    try {
+        const fareRes = await fetch(`/api/trips/${tripId}/fare?${params.toString()}`);
+        const fareData = await parseJsonSafe(fareRes);
+
+        if (reqId !== fareRequestId) return;
+
+        if (fareRes.ok && fareData.success && fareData.fare_rupees !== undefined) {
+            const fareRupees = Number(fareData.fare_rupees);
+            const baseRupees = Number(fareData.base_fare_rupees ?? fareRupees);
+            const discountRupees = Number(fareData.discount_rupees ?? 0);
+            const concessionPct = Number(fareData.concession_percent ?? 0);
+
+            if (!Number.isNaN(fareRupees) && fareRupees >= 0) {
+                hasValidFare = true;
+                fareDisplay.textContent = "₹" + fareRupees.toFixed(2);
+
+                if (fareData.pass && concessionPct > 0) {
+                    fareBreakdown.textContent =
+                        `Base Fare: ₹${baseRupees.toFixed(2)} | Concession (${concessionPct}%): -₹${discountRupees.toFixed(2)}`;
+                    setPassStatus(
+                        `Pass applied: ${fareData.pass.passenger_name || fareData.pass.pass_code} (${concessionPct}% off)`,
+                        "#15803d"
+                    );
+                    fareNote.textContent = fareRupees === 0
+                        ? "Free ticket with pass (100% concession). Select a payment option and confirm to issue ticket."
+                        : "Discounted fare verified from passenger pass.";
+                } else if (fareData.pass) {
+                    fareBreakdown.textContent = "";
+                    setPassStatus(
+                        `Pass verified: ${fareData.pass.passenger_name || fareData.pass.pass_code} (0% concession)`,
+                        "#15803d"
+                    );
+                    fareNote.textContent = "Exact ticket fare confirmed from route pricing.";
+                } else {
+                    fareBreakdown.textContent = "";
+                    fareNote.textContent = "Exact ticket fare confirmed from route pricing.";
+                }
+            } else {
+                resetFare("₹0.00", "Invalid fare returned by server.");
+            }
+        } else {
+            if (codeToCheck && showPassErrors) {
+                appliedPassCode = "";
+                setPassStatus(fareData.error || "Pass is invalid for this trip.", "#b91c1c");
+                fareNote.textContent = "Remove or replace the invalid pass to continue.";
+                fareDisplay.textContent = "Unavailable";
+                fareBreakdown.textContent = "";
+            } else {
+                resetFare("Unavailable", fareData.error || "Unable to calculate fare.");
+            }
+        }
+    } catch (error) {
+        if (reqId !== fareRequestId) return;
+        resetFare("Unavailable", "Unable to connect to the server.");
+    } finally {
+        if (reqId === fareRequestId) {
+            updateBookButton();
+        }
+    }
+}
+
+async function loadStopsForTrip(tripId, preservePass = false) {
+    const reqId = ++stopsRequestId;
+    journeyRequestId++;
+    fareRequestId++;
+
+    resetSelect(fromSelect, "Select boarding stop");
+    resetSelect(toSelect, "Select destination");
+    resetSelect(seatSelect, "Select journey stops first");
+    resetFare();
+
+    if (!preservePass) {
+        appliedPassCode = "";
+        passInput.value = "";
+        setPassStatus();
+    }
+
+    bookButton.textContent = "Confirm Booking";
+    updateBookButton();
+
+    stops = [];
+
+    if (!tripId) return;
+
+    resetSelect(fromSelect, "Loading stops...");
+
+    try {
+        const response = await fetch(`/api/trips/${tripId}/stops`);
+        const data = await parseJsonSafe(response);
+
+        if (reqId !== stopsRequestId) return;
+
+        if (!response.ok || !data.success) {
+            resetSelect(fromSelect, "Unable to load stops");
+            alert(data.error || "Unable to load stops.");
+            return;
+        }
+
+        stops = Array.isArray(data.stops) ? data.stops : [];
+
+        if (stops.length < 2) {
+            resetSelect(fromSelect, "Not enough stops configured");
+            fareNote.textContent = "This route needs at least 2 stops for booking.";
+            return;
+        }
+
+        resetSelect(fromSelect, "Select boarding stop");
+        stops.forEach(stop => {
+            const option = document.createElement("option");
+            option.value = stop.seq;
+            option.textContent = stop.stop_name;
+            fromSelect.appendChild(option);
+        });
+        fromSelect.disabled = false;
+
+    } catch (error) {
+        if (reqId !== stopsRequestId) return;
+        resetSelect(fromSelect, "Unable to load stops");
+        alert("Unable to connect to the server.");
+    }
+}
+
+tripSelect.addEventListener("change", function () {
+    loadStopsForTrip(this.value, false);
+});
+
+fromSelect.addEventListener("change", function () {
+    journeyRequestId++;
+    fareRequestId++;
+
+    resetSelect(toSelect, "Select destination");
+    resetSelect(seatSelect, "Select journey stops first");
+    resetFare();
+    updateBookButton();
+
+    if (this.value === "") return;
+
+    const fromSeq = Number(this.value);
+    if (Number.isNaN(fromSeq)) return;
+
+    const destinations = stops.filter(stop => Number(stop.seq) > fromSeq);
+
+    if (destinations.length === 0) {
+        resetSelect(toSelect, "No further stops available");
+        fareNote.textContent = "Choose an earlier boarding stop.";
+        return;
+    }
+
+    destinations.forEach(stop => {
+        const option = document.createElement("option");
+        option.value = stop.seq;
+        option.textContent = stop.stop_name;
+        toSelect.appendChild(option);
+    });
+
+    toSelect.disabled = false;
+});
+
+async function loadSeatsAndFare() {
+    const tripId = tripSelect.value;
+    const fromRaw = fromSelect.value;
+    const toRaw = toSelect.value;
+    const reqId = ++journeyRequestId;
+
+    resetFare();
+    updateBookButton();
+
+    if (!tripId || fromRaw === "" || toRaw === "") {
+        resetSelect(seatSelect, "Select journey stops first");
+        return;
+    }
+
+    const fromSeq = Number(fromRaw);
+    const toSeq = Number(toRaw);
+
+    if (Number.isNaN(fromSeq) || Number.isNaN(toSeq) || fromSeq >= toSeq) {
+        resetSelect(seatSelect, "Invalid journey stops");
+        fareNote.textContent = "Destination stop must be after boarding stop.";
+        return;
+    }
+
+    resetSelect(seatSelect, "Loading seats...");
+
+    const farePromise = refreshFare(true);
+
+    try {
+        const seatsRes = await fetch(`/api/trips/${tripId}/seats?from_seq=${fromSeq}&to_seq=${toSeq}`);
+        const seatsData = await parseJsonSafe(seatsRes);
+
+        if (reqId !== journeyRequestId) return;
+
+        if (!seatsRes.ok || !seatsData.success) {
+            resetSelect(seatSelect, "Unable to load seats");
+            alert(seatsData.error || "Unable to check seat availability.");
+            updateBookButton();
+            return;
+        }
+
+        const availableSeats = Array.isArray(seatsData.available_seats)
+            ? seatsData.available_seats
+            : [];
+
+        if (availableSeats.length === 0) {
+            resetSelect(seatSelect, "No seats available");
+            alert("Sorry! No seats are available for this journey.");
+            updateBookButton();
+            return;
+        }
+
+        resetSelect(seatSelect, "Choose an available seat");
+        availableSeats.forEach(seat => {
+            const option = document.createElement("option");
+            option.value = seat;
+            option.textContent = "Seat " + seat;
+            seatSelect.appendChild(option);
+        });
+        seatSelect.disabled = false;
+        updateBookButton();
+
+    } catch (error) {
+        if (reqId !== journeyRequestId) return;
+        resetSelect(seatSelect, "Unable to load seats");
+        updateBookButton();
+        alert("Unable to connect to the server.");
+    }
+
+    await farePromise;
+}
+
+toSelect.addEventListener("change", loadSeatsAndFare);
+seatSelect.addEventListener("change", updateBookButton);
+
+applyPassButton.addEventListener("click", async function () {
+    const rawCode = passInput.value.trim();
+
+    if (!rawCode) {
+        appliedPassCode = "";
+        setPassStatus("Enter a pass code or QR token first.", "#b91c1c");
+        await refreshFare(false);
+        return;
+    }
+
+    if (!tripSelect.value || fromSelect.value === "" || toSelect.value === "") {
+        setPassStatus("Select trip, boarding stop, and destination first.", "#b91c1c");
+        return;
+    }
+
+    appliedPassCode = rawCode;
+    await refreshFare(true);
+});
+
+clearPassButton.addEventListener("click", async function () {
+    passInput.value = "";
+    appliedPassCode = "";
+    setPassStatus();
+    if (tripSelect.value && fromSelect.value !== "" && toSelect.value !== "") {
+        await refreshFare(false);
+    }
+});
+
+bookingForm.addEventListener("submit", function (event) {
+    const mobile = document.getElementById("passenger_mobile").value.trim();
+    const paymentMethod = document.getElementById("payment_method").value;
+    const paymentConfirmed = document.getElementById("payment_confirmed").checked;
+    const typedPass = passInput.value.trim();
+
+    if (!/^[0-9]{10}$/.test(mobile)) {
+        event.preventDefault();
+        alert("Please enter a valid 10-digit mobile number.");
+        return;
+    }
+
+    if (typedPass !== appliedPassCode) {
+        event.preventDefault();
+        alert("Click Apply Pass to verify the pass, or Clear it to book at full fare.");
+        return;
+    }
+
+    if (!hasValidFare) {
+        event.preventDefault();
+        alert("Ticket fare could not be calculated. Please re-select the stops.");
+        return;
+    }
+
+    if (!seatSelect.value) {
+        event.preventDefault();
+        alert("Please select an available seat.");
+        return;
+    }
+
+    if (!paymentMethod) {
+        event.preventDefault();
+        alert("Please select a payment method.");
+        return;
+    }
+
+    if (!paymentConfirmed) {
+        event.preventDefault();
+        alert("Please confirm that payment has been received.");
+        return;
+    }
+
+    bookButton.disabled = true;
+    bookButton.textContent = "Booking...";
+});
+
+window.addEventListener("pageshow", function () {
+    bookButton.textContent = "Confirm Booking";
+    updateBookButton();
+});
+
+// AUTO-FILL WHEN REDIRECTED FROM SCANNER
+async function initFromScannerRedirect() {
+    const params = new URLSearchParams(window.location.search);
+    const scannedTripId = (params.get("trip_id") || "").trim();
+    const scannedPass = (params.get("pass_code") || "").trim();
+    const scannedName = (params.get("passenger_name") || "").trim();
+
+    if (scannedName) {
+        nameInput.value = scannedName;
+    }
+
+    if (scannedPass) {
+        passInput.value = scannedPass;
+        appliedPassCode = scannedPass;
+        setPassStatus(
+            "Pass loaded from QR scanner. Select stops to apply concession automatically.",
+            "#15803d"
+        );
+    }
+
+    if (scannedTripId) {
+        const hasTripOption = Array.from(tripSelect.options)
+            .some(option => option.value === scannedTripId);
+        if (hasTripOption) {
+            tripSelect.value = scannedTripId;
+            await loadStopsForTrip(scannedTripId, Boolean(scannedPass));
+        }
+    }
+}
+
+initFromScannerRedirect();
+</script>
+
+</body>
+</html>
