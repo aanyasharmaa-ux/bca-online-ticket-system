@@ -2,11 +2,23 @@
 // Used by static/app.js when role is "passenger" or "student".
 
 async function renderPassengerSearch(stage, currentUser) {
-    stage.innerHTML = `<div class="card">Loading bus stops...</div>`;
+    stage.innerHTML = `<div class="card">Loading bus stops &amp; pass...</div>`;
     let stops = [];
+    let passes = [];
+    let firstPassQr = null;
     try {
-        const res = await apiRequest("/api/v1/stops");
-        stops = res.items || [];
+        const [stopsRes, passesRes] = await Promise.all([
+            apiRequest("/api/v1/stops"),
+            apiRequest("/api/v1/passes").catch(() => ({ passes: [] })),
+        ]);
+        if (typeof activeTabKey !== "undefined" && activeTabKey !== "search") return;
+        stops = stopsRes.items || [];
+        passes = passesRes.passes || [];
+        const todayStr = todayIstDate();
+        const activePass = passes.find((p) => p.status === "active" && p.valid_from <= todayStr && todayStr <= p.valid_to);
+        if (activePass) {
+            firstPassQr = await apiRequest(`/api/v1/passes/${activePass.id}/qr`).catch(() => null);
+        }
     } catch (err) {
         stage.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
         return;
@@ -15,14 +27,40 @@ async function renderPassengerSearch(stage, currentUser) {
     const fromOptions = stops.map((s, idx) => `<option value="${s.id}" ${idx === 0 ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("");
     const toOptions = stops.map((s, idx) => `<option value="${s.id}" ${idx === Math.min(2, stops.length - 1) ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("");
 
+    const concValue = firstPassQr ? Number(firstPassQr.concession_percent || 0) : 0;
+    const concBadge = concValue > 0 ? `${concValue}% Concession` : "Standard Pass";
+    const passStripHtml = firstPassQr
+        ? `
+        <div class="card login-pass-banner">
+            <div class="login-pass-info">
+                <span class="badge badge-ok">Active Bus Pass QR · ${escapeHtml(concBadge)}</span>
+                <h3 style="margin:6px 0 4px;">🪪 Ready for Conductor Scan (${escapeHtml(firstPassQr.pass_code)})</h3>
+                <p style="font-size:13px; color:var(--muted);">
+                    Type: <strong>${escapeHtml((firstPassQr.pass_type || "").replaceAll("_", " "))}</strong> (${escapeHtml((firstPassQr.holder_category || "general").replaceAll("_", " "))}) ·
+                    Valid till <strong>${escapeHtml(firstPassQr.valid_to)}</strong>
+                </p>
+                <div class="qr-box" style="font-size:11px; padding:7px 10px; margin:8px 0;">${escapeHtml(firstPassQr.qr_text)}</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="home-show-qr-btn" class="btn btn-primary btn-sm">Full Screen QR</button>
+                    <button type="button" id="home-all-passes-btn" class="btn btn-outline btn-sm">Open Bus Passes</button>
+                </div>
+            </div>
+            <div class="qr-mini-box">
+                <div class="qr-svg-wrap qr-mini">${renderQrSvgHtml(firstPassQr.qr_text).replace('<div class="qr-svg-wrap">', '').replace('</div>', '')}</div>
+            </div>
+        </div>`
+        : "";
+
     stage.innerHTML = `
         <div class="hero-card">
             <div>
                 <small>Passenger &amp; Student Portal</small>
                 <h3>Welcome, ${escapeHtml(currentUser.full_name)}!</h3>
-                <p>Search live buses, pick your seat, and get instant QR tickets.</p>
+                <p>Search live buses, pick your seat, or show your daily Bus Pass QR to the conductor.</p>
             </div>
+            <button type="button" id="hero-passes-btn" class="btn btn-primary">🪪 My Bus Passes &amp; QR</button>
         </div>
+        ${passStripHtml}
         <div class="card">
             <div class="card-head"><h3>Search Buses</h3></div>
             <form id="search-form" class="toolbar">
@@ -84,6 +122,16 @@ async function renderPassengerSearch(stage, currentUser) {
         } catch (err) {
             box.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
         }
+    }
+
+    document.getElementById("hero-passes-btn").onclick = () => switchView("passes");
+    const homeQrBtn = document.getElementById("home-show-qr-btn");
+    if (homeQrBtn && firstPassQr) {
+        homeQrBtn.onclick = () => showModal(`Daily Bus Pass QR (${firstPassQr.valid_date})`, buildPassQrModalHtml(firstPassQr));
+    }
+    const homeAllBtn = document.getElementById("home-all-passes-btn");
+    if (homeAllBtn) {
+        homeAllBtn.onclick = () => switchView("passes");
     }
 
     document.getElementById("search-form").onsubmit = runSearch;
@@ -356,6 +404,9 @@ async function renderPassengerBookings(stage) {
 
 function buildPassQrModalHtml(qr) {
     const routeLabel = qr.route_no ? `${qr.route_no} — ${qr.route_name || ""}` : "All Routes";
+    const conc = Number(qr.concession_percent || 0);
+    const concLabel = conc > 0 ? `${conc}% Concession` : "Standard";
+    const catLabel = (qr.holder_category || "general").replaceAll("_", " ");
     return `
         <div class="digital-pass-modal">
             <div class="pass-id-head">
@@ -371,9 +422,9 @@ function buildPassQrModalHtml(qr) {
             </div>
             <div class="pass-meta-grid">
                 <div><small>Pass Code</small><strong>${escapeHtml(qr.pass_code)}</strong></div>
-                <div><small>Active Date</small><strong>${escapeHtml(qr.valid_date)}</strong></div>
+                <div><small>Concession</small><strong>${escapeHtml(concLabel)} (${escapeHtml(catLabel)})</strong></div>
                 <div><small>Route</small><strong>${escapeHtml(routeLabel)}</strong></div>
-                <div><small>Valid Till</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
+                <div><small>Valid Till (${escapeHtml(qr.valid_date)})</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
             </div>
             <p style="font-size:12px; color:var(--muted); margin:10px 0 12px; text-align:center;">
                 Daily security QR auto-refreshes each day. Show this QR to the conductor to scan &amp; verify.
@@ -406,7 +457,10 @@ async function renderPassengerPasses(stage) {
         const validCards = dailyQrs.filter(Boolean);
 
         const digitalCardsHtml = validCards.length
-            ? `<div class="digital-pass-grid">${validCards.map((qr) => `
+            ? `<div class="digital-pass-grid">${validCards.map((qr) => {
+                const conc = Number(qr.concession_percent || 0);
+                const concLabel = conc > 0 ? `${conc}% OFF` : "Standard";
+                return `
                 <div class="digital-pass-card">
                     <div class="pass-id-head">
                         <div>
@@ -420,13 +474,14 @@ async function renderPassengerPasses(stage) {
                     </div>
                     <div class="pass-meta-grid">
                         <div><small>Pass Code</small><strong>${escapeHtml(qr.pass_code)}</strong></div>
-                        <div><small>Today's Date</small><strong>${escapeHtml(qr.valid_date)}</strong></div>
+                        <div><small>Concession</small><strong>${escapeHtml(concLabel)} (${escapeHtml((qr.holder_category || "general").replaceAll("_", " "))})</strong></div>
                         <div><small>Route</small><strong>${escapeHtml(qr.route_no || "All Routes")}</strong></div>
-                        <div><small>Valid Till</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
+                        <div><small>Valid Till (${escapeHtml(qr.valid_date)})</small><strong>${escapeHtml(qr.valid_to || "-")}</strong></div>
                     </div>
                     <div class="qr-box" style="font-size:11px; padding:8px 10px;">${escapeHtml(qr.qr_text)}</div>
                     <button type="button" class="btn btn-primary pass-qr-btn" data-id="${qr.pass_id}" style="width:100%; justify-content:center;">Full Screen / Print Pass QR</button>
-                </div>`).join("")}</div>`
+                </div>`;
+            }).join("")}</div>`
             : `<div class="empty-box">No active pass for today yet. Apply below and get Admin approval to unlock your daily Bus Pass QR.</div>`;
 
         stage.innerHTML = `
@@ -440,27 +495,38 @@ async function renderPassengerPasses(stage) {
             <div class="card">
                 <div class="card-head"><h3>My Active &amp; Issued Passes (${passes.length})</h3></div>
                 <div class="table-wrap"><table>
-                    <thead><tr><th>Code</th><th>Type</th><th>Valid Dates</th><th>Status</th><th>Daily QR</th></tr></thead>
-                    <tbody>${passes.map((p) => `
+                    <thead><tr><th>Code</th><th>Type &amp; Concession</th><th>Valid Dates</th><th>Status</th><th>Daily QR</th></tr></thead>
+                    <tbody>${passes.map((p) => {
+                        const conc = Number(p.concession_percent || 0);
+                        const concText = conc > 0 ? `${conc}% OFF` : "Standard";
+                        return `
                         <tr>
                             <td><strong>${escapeHtml(p.pass_code)}</strong></td>
-                            <td>${escapeHtml(p.pass_type)}</td>
+                            <td>${escapeHtml((p.pass_type || "").replaceAll("_", " "))}<br><small>${escapeHtml(concText)} · ${escapeHtml((p.holder_category || "general").replaceAll("_", " "))}</small></td>
                             <td>${escapeHtml(p.valid_from)} → ${escapeHtml(p.valid_to)}</td>
                             <td>${statusBadge(p.status)}</td>
                             <td>${p.status === "active" ? `<button type="button" class="btn btn-primary btn-sm pass-qr-btn" data-id="${p.id}">Show Today's QR</button>` : "-"}</td>
-                        </tr>`).join("") || `<tr><td colspan="5" class="empty-box">No active passes yet.</td></tr>`}</tbody>
+                        </tr>`;
+                    }).join("") || `<tr><td colspan="5" class="empty-box">No active passes yet.</td></tr>`}</tbody>
                 </table></div>
             </div>
             <div class="card">
-                <div class="card-head"><h3>Apply for a Bus Pass</h3></div>
+                <div class="card-head"><h3>Apply for a Concession Bus Pass</h3></div>
                 <div id="pass-apply-msg"></div>
                 <form id="pass-apply-form" class="form-grid">
                     <div><label>Pass Type</label>
                         <select id="pa-type">
-                            <option value="monthly">Monthly Pass (30 days)</option>
-                            <option value="quarterly">Quarterly Pass (90 days)</option>
-                            <option value="college_pass">College Student Pass (180 days)</option>
-                            <option value="green_card">Green Card (365 days)</option>
+                            <option value="college_pass">College Student Pass (180 days · 100% Concession)</option>
+                            <option value="women_card">Women Concession Card (365 days · 50% Concession)</option>
+                            <option value="himcard">HimCard (365 days · 30–50% Concession)</option>
+                            <option value="monthly">Monthly Pass (30 days · 20% Concession)</option>
+                            <option value="quarterly">Quarterly Pass (90 days · 25% Concession)</option>
+                        </select>
+                    </div>
+                    <div><label>Holder Category</label>
+                        <select id="pa-cat">
+                            <option value="general">General</option>
+                            <option value="senior_citizen">Senior Citizen (50% Concession)</option>
                         </select>
                     </div>
                     <div><label>Route (optional)</label><select id="pa-route"><option value="">All Routes</option>${routeOpts}</select></div>
@@ -472,9 +538,9 @@ async function renderPassengerPasses(stage) {
             <div class="card">
                 <div class="card-head"><h3>My Pass Applications (${apps.length})</h3></div>
                 <div class="table-wrap"><table>
-                    <thead><tr><th>ID</th><th>Type</th><th>Institution</th><th>Status</th><th>Admin Note</th></tr></thead>
+                    <thead><tr><th>ID</th><th>Type &amp; Category</th><th>Institution</th><th>Status</th><th>Admin Note</th></tr></thead>
                     <tbody>${apps.map((a) => `
-                        <tr><td>#${a.id}</td><td>${escapeHtml(a.pass_type)}</td><td>${escapeHtml(a.institution || "-")}</td><td>${statusBadge(a.status)}</td><td>${escapeHtml(a.admin_note || "-")}</td></tr>`).join("") || `<tr><td colspan="5" class="empty-box">No applications submitted yet.</td></tr>`}</tbody>
+                        <tr><td>#${a.id}</td><td>${escapeHtml((a.pass_type || "").replaceAll("_", " "))} <small>(${escapeHtml((a.holder_category || "general").replaceAll("_", " "))})</small></td><td>${escapeHtml(a.institution || "-")}</td><td>${statusBadge(a.status)}</td><td>${escapeHtml(a.admin_note || "-")}</td></tr>`).join("") || `<tr><td colspan="5" class="empty-box">No applications submitted yet.</td></tr>`}</tbody>
                 </table></div>
             </div>
         `;
@@ -486,6 +552,7 @@ async function renderPassengerPasses(stage) {
                     method: "POST",
                     body: {
                         pass_type: document.getElementById("pa-type").value,
+                        holder_category: document.getElementById("pa-cat").value,
                         route_id: document.getElementById("pa-route").value ? Number(document.getElementById("pa-route").value) : null,
                         institution: document.getElementById("pa-inst").value.trim() || null,
                         id_number: document.getElementById("pa-idno").value.trim() || null,

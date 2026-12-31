@@ -476,8 +476,9 @@ async function renderAdminPasses(stage) {
                     method: "POST",
                     body: { qr_text: document.getElementById("qr-verify-input").value.trim() },
                 });
+                const conc = Number(res.concession_percent || 0);
                 const details = res.kind === "pass"
-                    ? `${escapeHtml(res.pass_code)} · ${escapeHtml(res.holder_name)} (${escapeHtml(res.pass_type)}, valid till ${escapeHtml(res.valid_to)})`
+                    ? `${escapeHtml(res.pass_code)} · ${escapeHtml(res.holder_name)} (${escapeHtml(res.pass_type)}${conc > 0 ? `, ${conc}% concession` : ""}, valid till ${escapeHtml(res.valid_to)})`
                     : `${escapeHtml(res.booking_code)} · ${escapeHtml(res.passenger_name)} (Seat #${res.seat_no}, ${escapeHtml(res.from_stop)} → ${escapeHtml(res.to_stop)})`;
                 msgBox.innerHTML = `<div class="alert alert-ok">✅ ${escapeHtml(res.message)}: ${details}</div>`;
             } catch (err) {

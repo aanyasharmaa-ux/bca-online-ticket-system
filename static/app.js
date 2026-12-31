@@ -20,12 +20,19 @@ const PASSENGER_TABS = [
     { key: "search", label: "🚌 Search & Book", sub: "Find routes, check fares, and select seats", render: renderPassengerSearch },
     { key: "livemap", label: "🗺️ Live Bus Map", sub: "Track bus icon, next stop ETA & road traffic", render: renderLiveMapView },
     { key: "bookings", label: "🎟️ My Bookings", sub: "View ticket QR codes or cancel bookings", render: renderPassengerBookings },
-    { key: "passes", label: "🪪 Bus Passes", sub: "Apply for monthly, college, or green passes", render: renderPassengerPasses },
+    { key: "passes", label: "🪪 Bus Passes", sub: "Show daily Bus Pass QR & apply for concession passes", render: renderPassengerPasses },
+];
+
+const CONDUCTOR_TABS = [
+    { key: "scan", label: "🔍 Scan Pass / Ticket QR", sub: "Verify passenger bus pass or ticket QR codes", render: renderConductorScan },
+    { key: "mytrips", label: "🚌 My Assigned Trips", sub: "View assigned routes and bus schedules", render: renderConductorTrips },
+    { key: "livemap", label: "🗺️ Live Bus Map", sub: "Update live bus location & road traffic status", render: renderLiveMapView },
 ];
 
 function getTabsForRole(role) {
     if (role === "admin") return ADMIN_TABS;
     if (role === "passenger" || role === "student") return PASSENGER_TABS;
+    if (role === "conductor" || role === "driver") return CONDUCTOR_TABS;
     return [];
 }
 
@@ -56,7 +63,8 @@ function openPortal(user) {
     document.getElementById("auth-screen").classList.add("hidden");
     document.getElementById("shell-screen").classList.remove("hidden");
     document.getElementById("chat-fab").classList.remove("hidden");
-    document.getElementById("portal-label").textContent = user.role === "admin" ? "Admin Portal" : "Passenger Portal";
+    document.getElementById("portal-label").textContent =
+        user.role === "admin" ? "Admin Portal" : (user.role === "conductor" || user.role === "driver" ? "Conductor Portal" : "Passenger Portal");
     document.getElementById("user-badge-text").textContent = `${user.full_name} (${user.role})`;
 
     const tabs = getTabsForRole(user.role);

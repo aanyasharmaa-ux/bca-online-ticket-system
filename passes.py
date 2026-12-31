@@ -1,6 +1,6 @@
 """Bus pass applications, approvals, daily QR, and revoke endpoints (one file = one job).
 
-- POST /api/v1/passes/applications             -> apply for monthly, quarterly, college_pass, or green_card
+- POST /api/v1/passes/applications             -> apply for monthly, quarterly, college_pass, himcard, or women_card
 - GET  /api/v1/passes/applications             -> my applications (or admin all, ?status=)
 - POST /api/v1/passes/applications/<id>/decide -> admin approve/reject in a DB transaction
 - GET  /api/v1/passes                          -> my active/revoked passes (or admin all, ?status=)
@@ -20,9 +20,26 @@ from app import get_connection, get_current_user
 
 passes_bp = Blueprint("passes", __name__)
 IST = timezone(timedelta(hours=5, minutes=30))
-PASS_DAYS = {"monthly": 30, "quarterly": 90, "college_pass": 180, "green_card": 365}
+PASS_DAYS = {"monthly": 30, "quarterly": 90, "college_pass": 180, "himcard": 365, "women_card": 365}
+HOLDER_CATEGORIES = ("general", "senior_citizen")
 APP_STATUSES = ("pending", "approved", "rejected")
 PASS_STATUSES = ("active", "revoked")
+
+
+def default_concession_percent(pass_type, holder_category):
+    if pass_type == "college_pass":
+        return 100.00
+    if pass_type == "women_card":
+        return 50.00
+    if pass_type == "himcard":
+        return 50.00 if holder_category == "senior_citizen" else 30.00
+    if holder_category == "senior_citizen":
+        return 50.00
+    if pass_type == "quarterly":
+        return 25.00
+    if pass_type == "monthly":
+        return 20.00
+    return 0.00
 
 
 def require_admin():
@@ -56,7 +73,11 @@ def apply_for_pass():
     body = request.get_json(silent=True) or {}
     pass_type = str(body.get("pass_type") or "").strip().lower()
     if pass_type not in PASS_DAYS:
-        return jsonify({"error": "pass_type must be monthly, quarterly, college_pass, or green_card."}), 400
+        return jsonify({"error": "pass_type must be monthly, quarterly, college_pass, himcard, or women_card."}), 400
+
+    holder_category = str(body.get("holder_category") or "general").strip().lower()
+    if holder_category not in HOLDER_CATEGORIES:
+        return jsonify({"error": "holder_category must be general or senior_citizen."}), 400
 
     institution = str(body.get("institution") or "").strip() or None
     id_number = str(body.get("id_number") or "").strip() or None
@@ -80,14 +101,16 @@ def apply_for_pass():
                 return jsonify({"error": "Route not found."}), 404
         cur.execute(
             """
-            INSERT INTO pass_applications (user_id, pass_type, route_id, institution, id_number)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO pass_applications (user_id, pass_type, holder_category, route_id, institution, id_number)
+            VALUES (%s, %s, %s, %s, %s, %s)
             """,
-            (user["id"], pass_type, route_id, institution, id_number),
+            (user["id"], pass_type, holder_category, route_id, institution, id_number),
         )
         application_id = cur.lastrowid
         conn.commit()
-    return jsonify({"id": application_id, "pass_type": pass_type, "route_id": route_id, "status": "pending"}), 201
+    return jsonify(
+        {"id": application_id, "pass_type": pass_type, "holder_category": holder_category, "route_id": route_id, "status": "pending"}
+    ), 201
 
 
 @passes_bp.get("/api/v1/passes/applications")
@@ -109,8 +132,8 @@ def list_applications():
         params.append(status)
 
     sql = """
-        SELECT pa.id, pa.user_id, u.full_name, u.email, pa.pass_type, pa.route_id,
-               r.route_no, r.name AS route_name, pa.institution, pa.id_number,
+        SELECT pa.id, pa.user_id, u.full_name, u.email, pa.pass_type, pa.holder_category,
+               pa.route_id, r.route_no, r.name AS route_name, pa.institution, pa.id_number,
                pa.status, pa.admin_note, pa.reviewed_by, pa.reviewed_at, pa.created_at
         FROM pass_applications pa
         JOIN users u ON u.id = pa.user_id
@@ -145,7 +168,7 @@ def decide_application(application_id):
 
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id, user_id, pass_type, route_id, status FROM pass_applications WHERE id = %s FOR UPDATE",
+            "SELECT id, user_id, pass_type, holder_category, route_id, status FROM pass_applications WHERE id = %s FOR UPDATE",
             (application_id,),
         )
         application = cur.fetchone()
@@ -166,16 +189,27 @@ def decide_application(application_id):
             valid_from = datetime.now(IST).date()
             valid_to = valid_from + timedelta(days=PASS_DAYS[application["pass_type"]])
             pass_code = f"PASS-{secrets.token_hex(4).upper()}"
+            holder_cat = application.get("holder_category") or "general"
+            concession = default_concession_percent(application["pass_type"], holder_cat)
+            qr_token = secrets.token_hex(32)
             cur.execute(
                 """
-                INSERT INTO bus_passes (pass_code, application_id, user_id, pass_type, route_id, valid_from, valid_to)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO bus_passes (
+                    pass_code, application_id, user_id, pass_type, holder_category,
+                    route_id, valid_from, valid_to, concession_percent, qr_token
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (pass_code, application_id, application["user_id"], application["pass_type"], application["route_id"], valid_from, valid_to),
+                (
+                    pass_code, application_id, application["user_id"], application["pass_type"],
+                    holder_cat, application["route_id"], valid_from, valid_to, concession, qr_token,
+                ),
             )
             bus_pass = {
                 "id": cur.lastrowid,
                 "pass_code": pass_code,
+                "holder_category": holder_cat,
+                "concession_percent": concession,
                 "valid_from": valid_from.isoformat(),
                 "valid_to": valid_to.isoformat(),
                 "status": "active",
@@ -204,7 +238,8 @@ def list_passes():
 
     sql = """
         SELECT bp.id, bp.pass_code, bp.application_id, bp.user_id, u.full_name, u.email,
-               bp.pass_type, bp.route_id, r.route_no, r.name AS route_name,
+               bp.pass_type, bp.holder_category, bp.concession_percent, bp.qr_token,
+               bp.route_id, r.route_no, r.name AS route_name,
                bp.valid_from, bp.valid_to, bp.status, bp.created_at
         FROM bus_passes bp
         JOIN users u ON u.id = bp.user_id
@@ -218,6 +253,7 @@ def list_passes():
         cur.execute(sql, tuple(params))
         rows = cur.fetchall()
     for row in rows:
+        row["concession_percent"] = float(row.get("concession_percent") or 0)
         row["valid_from"] = row["valid_from"].isoformat()
         row["valid_to"] = row["valid_to"].isoformat()
         row["created_at"] = format_utc(row["created_at"])
@@ -233,7 +269,8 @@ def get_pass_qr(pass_id):
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT bp.id, bp.user_id, bp.pass_code, bp.pass_type, bp.valid_from, bp.valid_to, bp.status,
+            SELECT bp.id, bp.user_id, bp.pass_code, bp.pass_type, bp.holder_category,
+                   bp.concession_percent, bp.qr_token, bp.valid_from, bp.valid_to, bp.status,
                    u.full_name, r.route_no, r.name AS route_name
             FROM bus_passes bp
             JOIN users u ON u.id = bp.user_id
@@ -255,6 +292,9 @@ def get_pass_qr(pass_id):
             "pass_id": row["id"],
             "pass_code": row["pass_code"],
             "pass_type": row["pass_type"],
+            "holder_category": row.get("holder_category") or "general",
+            "concession_percent": float(row.get("concession_percent") or 0),
+            "qr_token": row.get("qr_token"),
             "holder_name": row["full_name"],
             "route_no": row["route_no"],
             "route_name": row["route_name"],

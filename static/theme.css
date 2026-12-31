@@ -1442,3 +1442,30 @@ td {
     font-size: 10px;
     text-transform: uppercase;
 }
+
+.login-pass-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    border-left: 5px solid var(--marigold);
+}
+
+.login-pass-info {
+    flex: 1;
+    min-width: 240px;
+}
+
+.qr-mini-box {
+    flex-shrink: 0;
+}
+
+.qr-svg-wrap.qr-mini {
+    padding: 8px;
+}
+
+.qr-svg-wrap.qr-mini svg {
+    width: 112px;
+    height: 112px;
+}

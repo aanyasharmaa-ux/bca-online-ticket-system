@@ -22,6 +22,31 @@ def make_qr_sig(payload_text):
     return hmac.new(secret, payload_text.encode(), hashlib.sha256).hexdigest()[:16]
 
 
+def fetch_pass_result(row, today):
+    if not row:
+        return jsonify({"valid": False, "error": "Bus pass not found."}), 404
+    if row["status"] != "active":
+        return jsonify({"valid": False, "error": "Bus pass has been revoked."}), 409
+    if not (row["valid_from"] <= today <= row["valid_to"]):
+        return jsonify({"valid": False, "error": "Bus pass validity period has expired."}), 409
+
+    return jsonify(
+        {
+            "valid": True,
+            "kind": "pass",
+            "pass_id": row["id"],
+            "pass_code": row["pass_code"],
+            "pass_type": row["pass_type"],
+            "holder_category": row.get("holder_category") or "general",
+            "concession_percent": float(row.get("concession_percent") or 0),
+            "holder_name": row["full_name"],
+            "route_no": row["route_no"],
+            "valid_to": row["valid_to"].isoformat(),
+            "message": "Valid Bus Pass",
+        }
+    )
+
+
 def verify_pass_qr(parts):
     if len(parts) != 5:
         return jsonify({"valid": False, "error": "Invalid pass QR format."}), 400
@@ -42,7 +67,8 @@ def verify_pass_qr(parts):
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT bp.id, bp.pass_code, bp.pass_type, bp.valid_from, bp.valid_to, bp.status,
+            SELECT bp.id, bp.pass_code, bp.pass_type, bp.holder_category, bp.concession_percent,
+                   bp.valid_from, bp.valid_to, bp.status,
                    u.full_name, u.email, r.route_no, r.name AS route_name
             FROM bus_passes bp
             JOIN users u ON u.id = bp.user_id
@@ -52,27 +78,29 @@ def verify_pass_qr(parts):
             (pass_id,),
         )
         row = cur.fetchone()
+    return fetch_pass_result(row, today)
 
+
+def verify_pass_token_or_code(qr_text):
+    today = datetime.now(IST).date()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT bp.id, bp.pass_code, bp.pass_type, bp.holder_category, bp.concession_percent,
+                   bp.valid_from, bp.valid_to, bp.status,
+                   u.full_name, u.email, r.route_no, r.name AS route_name
+            FROM bus_passes bp
+            JOIN users u ON u.id = bp.user_id
+            LEFT JOIN routes r ON r.id = bp.route_id
+            WHERE bp.qr_token = %s OR bp.pass_code = %s OR bp.hrtc_qr_key = %s
+            LIMIT 1
+            """,
+            (qr_text, qr_text, qr_text),
+        )
+        row = cur.fetchone()
     if not row:
-        return jsonify({"valid": False, "error": "Bus pass not found."}), 404
-    if row["status"] != "active":
-        return jsonify({"valid": False, "error": "Bus pass has been revoked."}), 409
-    if not (row["valid_from"] <= today <= row["valid_to"]):
-        return jsonify({"valid": False, "error": "Bus pass validity period has expired."}), 409
-
-    return jsonify(
-        {
-            "valid": True,
-            "kind": "pass",
-            "pass_id": row["id"],
-            "pass_code": row["pass_code"],
-            "pass_type": row["pass_type"],
-            "holder_name": row["full_name"],
-            "route_no": row["route_no"],
-            "valid_to": row["valid_to"].isoformat(),
-            "message": "Valid Bus Pass",
-        }
-    )
+        return jsonify({"valid": False, "error": "Unrecognized or invalid Bus Pass / Ticket QR."}), 404
+    return fetch_pass_result(row, today)
 
 
 def verify_booking_qr(parts):
@@ -145,9 +173,8 @@ def verify_qr():
         return jsonify({"valid": False, "error": "qr_text is required."}), 400
 
     parts = qr_text.split("|")
-    if len(parts) != 5 or parts[0] != "ST1" or parts[1] not in ("P", "B"):
-        return jsonify({"valid": False, "error": "Unrecognized TransitOS QR format (expected ST1|P|... or ST1|B|...)."}), 400
-
-    if parts[1] == "P":
+    if len(parts) == 5 and parts[0] == "ST1" and parts[1] == "P":
         return verify_pass_qr(parts)
-    return verify_booking_qr(parts)
+    if len(parts) == 5 and parts[0] == "ST1" and parts[1] == "B":
+        return verify_booking_qr(parts)
+    return verify_pass_token_or_code(qr_text)
