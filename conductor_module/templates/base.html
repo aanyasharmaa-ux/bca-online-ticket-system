@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{% block title %}TransitOS | Conductor Portal{% endblock %}</title>
+    <title>{% block title %}TransitOS Portal{% endblock %}</title>
 
     <!-- Main Conductor CSS -->
     <link rel="stylesheet"
@@ -29,7 +29,7 @@
             display: none !important;
         }
 
-        /* Floating Ask TransitOS AI Widget */
+        /* Floating AI Assistant */
 
         .chat-fab {
             position: fixed;
@@ -212,6 +212,10 @@
             }
         }
     </style>
+    {% if session.get('driver_id') %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_assistant.css') }}">
+{% endif %}
 
     {% block styles %}{% endblock %}
 
@@ -223,7 +227,7 @@
     {% block content %}{% endblock %}
 
 
-    <!-- TransitOS AI Chatbot -->
+    <!-- CONDUCTOR AI ASSISTANT -->
     {% if session.get('conductor_id') %}
 
     <button type="button" id="chat-fab" class="chat-fab">
@@ -235,8 +239,8 @@
 
         <div class="chat-head">
             <div>
-                <strong>TransitOS AI Help</strong>
-                <small>Ask about buses, fares, passes &amp; help</small>
+                <strong>TransitOS Conductor Assistant</strong>
+                <small>Help with buses, fares, passes and passengers</small>
             </div>
 
             <button type="button" id="chat-close"
@@ -245,26 +249,22 @@
 
         <div class="chat-chips">
 
-            <button type="button"
-                    class="chat-chip portal-chip"
+            <button type="button" class="chat-chip portal-chip"
                     data-q="Today's buses?">
                 Today's buses?
             </button>
 
-            <button type="button"
-                    class="chat-chip portal-chip"
+            <button type="button" class="chat-chip portal-chip"
                     data-q="Fare from ISBT Shimla to Theog">
                 Shimla → Theog fare?
             </button>
 
-            <button type="button"
-                    class="chat-chip portal-chip"
+            <button type="button" class="chat-chip portal-chip"
                     data-q="Bus pass types?">
                 Bus passes?
             </button>
 
-            <button type="button"
-                    class="chat-chip portal-chip"
+            <button type="button" class="chat-chip portal-chip"
                     data-q="How to book a seat?">
                 How to book?
             </button>
@@ -272,24 +272,89 @@
         </div>
 
         <div id="chat-messages" class="chat-messages">
-
             <div class="chat-msg bot">
                 Hi! I am your TransitOS Conductor Assistant.
                 Ask me about buses, trips, passengers, fares,
                 QR verification or bus passes.
+            </div>
+        </div>
+
+        <form id="chat-form" class="chat-form">
+
+            <input id="chat-input"
+                   type="text"
+                   maxlength="300"
+                   required
+                   placeholder="Ask a question...">
+
+            <button type="submit">Send</button>
+
+        </form>
+
+    </div>
+
+    {% elif session.get('driver_id') %}
+
+    <!-- DRIVER AI ASSISTANT -->
+
+    <button type="button" id="chat-fab" class="chat-fab">
+        <span class="user-dot"></span>
+        <span>🤖 Driver AI Help</span>
+    </button>
+
+    <div id="chat-panel" class="chat-panel hidden">
+
+        <div class="chat-head">
+            <div>
+                <strong>TransitOS Driver Assistant</strong>
+                <small>Help with your bus, route and trips</small>
+            </div>
+
+            <button type="button" id="chat-close"
+                    class="modal-close">&times;</button>
+        </div>
+
+        <div class="chat-chips">
+
+            <button type="button" class="chat-chip portal-chip"
+                    data-q="Which bus is assigned to me?">
+                My assigned bus?
+            </button>
+
+            <button type="button" class="chat-chip portal-chip"
+                    data-q="Show my assigned route and stations.">
+                My route?
+            </button>
+
+            <button type="button" class="chat-chip portal-chip"
+                    data-q="Who is my assigned conductor?">
+                My conductor?
+            </button>
+
+            <button type="button" class="chat-chip portal-chip"
+                    data-q="What is my current trip status?">
+                Trip status?
+            </button>
+
+        </div>
+
+        <div id="chat-messages" class="chat-messages">
+
+            <div class="chat-msg bot">
+                Hi! I am your TransitOS Driver Assistant.
+                Ask me about your assigned bus, route, stations,
+                schedules, conductor or trip status.
             </div>
 
         </div>
 
         <form id="chat-form" class="chat-form">
 
-            <input
-                id="chat-input"
-                type="text"
-                maxlength="300"
-                required
-                placeholder="Ask a question..."
-            >
+            <input id="chat-input"
+                   type="text"
+                   maxlength="300"
+                   required
+                   placeholder="Ask your driver assistant...">
 
             <button type="submit">Send</button>
 
@@ -304,9 +369,16 @@
     {% block scripts %}{% endblock %}
 
 
-    <!-- Conductor AI Chatbot JavaScript -->
+    <!-- CONDUCTOR AI JAVASCRIPT -->
     {% if session.get('conductor_id') %}
+
     <script src="{{ url_for('static', filename='assistant_ui.js') }}"></script>
+
+    {% elif session.get('driver_id') %}
+
+    <!-- DRIVER AI JAVASCRIPT -->
+    <script src="{{ url_for('driver.static', filename='js/driver_assistant.js') }}"></script>
+
     {% endif %}
 
 </body>

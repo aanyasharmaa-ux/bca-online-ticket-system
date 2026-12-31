@@ -540,6 +540,55 @@ def login():
     )
 
     return redirect(url_for('dashboard'))
+# driver name and number
+@app.route('/api/trips/<int:trip_id>/driver', methods=['GET'])
+def get_trip_driver(trip_id):
+
+    if 'conductor_id' not in session:
+        return jsonify({
+            "success": False,
+            "message": "Please login first"
+        }), 401
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        cursor.execute("""
+            SELECT
+                u.full_name AS driver_name,
+                u.mobile AS driver_phone
+            FROM trips t
+            LEFT JOIN users u
+                ON t.driver_id = u.id
+                AND u.role = 'driver'
+            WHERE t.id = %s
+            AND t.conductor_id = %s
+        """, (trip_id, session['conductor_id']))
+
+        driver = cursor.fetchone()
+
+        if not driver:
+            return jsonify({
+                "success": False,
+                "message": "Trip not found"
+            }), 404
+
+        return jsonify({
+            "success": True,
+            "driver_name": driver['driver_name'] or "Not assigned",
+            "driver_phone": driver['driver_phone'] or "Not available"
+        })
+
+    except Exception as e:
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
+    finally:
+        cursor.close()
+        conn.close()
 
 
 # ==================================================

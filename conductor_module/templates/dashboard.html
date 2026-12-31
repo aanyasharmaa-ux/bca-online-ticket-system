@@ -136,6 +136,17 @@
         margin-top: 12px;
     }
 
+    /* ASSIGNED DRIVER */
+
+    .driver-details p {
+        margin: 12px 0;
+        color: #444;
+    }
+
+    .driver-details strong {
+        color: #3A0F34;
+    }
+
     /* TRIP STATUS MESSAGE */
 
     #statusMessage {
@@ -464,6 +475,7 @@
 
             <a href="#assigned-bus">My Bus</a>
             <a href="#assigned-route">My Route</a>
+            <a href="#assigned-driver">Assigned Driver</a>
 
             <a href="{{ url_for('trips') }}">
                 Trips & Schedules
@@ -566,6 +578,31 @@
                 <p><strong>Departure:</strong> {{ assigned_trip.departure_time }}</p>
                 <p><strong>Trip Date:</strong> {{ assigned_trip.trip_date }}</p>
                 <p><strong>Status:</strong> {{ assigned_trip.status|capitalize }}</p>
+
+            </div>
+
+        </section>
+
+
+        <!-- ASSIGNED DRIVER DETAILS -->
+
+        <section class="feature-section" id="assigned-driver">
+
+            <h2>Assigned Driver</h2>
+
+            <div class="feature-card driver-details">
+
+                <h3>Driver Information</h3>
+
+                <p>
+                    <strong>Driver Name:</strong>
+                    <span id="driverName">Loading...</span>
+                </p>
+
+                <p>
+                    <strong>Phone Number:</strong>
+                    <span id="driverPhone">Loading...</span>
+                </p>
 
             </div>
 
@@ -942,6 +979,48 @@
 <script>
 
 const tripId = document.getElementById("tripId")?.value;
+
+
+/* ASSIGNED DRIVER DETAILS */
+
+async function loadDriverDetails() {
+
+    const driverName = document.getElementById("driverName");
+    const driverPhone = document.getElementById("driverPhone");
+
+    if (!tripId || !driverName || !driverPhone) {
+        return;
+    }
+
+    try {
+
+        const data = await getAPI(`/api/trips/${tripId}/driver`);
+
+        if (data.success) {
+
+            driverName.textContent =
+                data.driver_name || "Not assigned";
+
+            driverPhone.textContent =
+                data.driver_phone || "Not available";
+
+        } else {
+
+            driverName.textContent = "Not available";
+            driverPhone.textContent = "Not available";
+
+        }
+
+    } catch (error) {
+
+        console.error("Driver details error:", error);
+
+        driverName.textContent = "Unable to load";
+        driverPhone.textContent = "Unable to load";
+
+    }
+
+}
 
 
 /* MAP VARIABLES */
@@ -1417,8 +1496,6 @@ function displayTripReport(report) {
     document.getElementById("reportUnboarded").textContent =
         report.unboarded_tickets ?? 0;
 
-    /* Correct backend field names */
-
     document.getElementById("reportTotalFare").textContent =
         formatRupees(report.total_collected);
 
@@ -1501,8 +1578,6 @@ async function updateTripStatus(status) {
         if (status === "completed") {
 
             displayTripReport(data.report);
-
-            /* OPEN DETAILED TRIP REPORT */
 
             const fullReportButton =
                 document.getElementById("viewFullTripReport");
@@ -1877,10 +1952,11 @@ document.getElementById("viewLocation")?.addEventListener(
 );
 
 
-/* LOAD ROUTE STOPS WHEN DASHBOARD OPENS */
+/* LOAD ROUTE STOPS AND DRIVER DETAILS WHEN DASHBOARD OPENS */
 
 if (tripId) {
     loadRouteStops();
+    loadDriverDetails();
 }
 
 </script>
