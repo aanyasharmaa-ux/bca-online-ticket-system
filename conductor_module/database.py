@@ -1,14 +1,18 @@
-
+import os
 import mysql.connector
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def get_db_connection():
     connection = mysql.connector.connect(
-        host="gateway01.ap-northeast-1.prod.aws.tidbcloud.com",
-        port=4000,
-        user="yv23JPqakpQ2uab.root",
-        password="FD60iCHgBbh3DyOE",
-        database="bus_ticket",
-        ssl_ca=r"C:\Users\Vashi\Downloads\isrgrootx1.pem"
+        host=os.getenv("DB_HOST"),
+        port=int(os.getenv("DB_PORT", 4000)),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        database=os.getenv("DB_NAME"),
+        ssl_ca=os.getenv("DB_SSL_CA"),
+        ssl_verify_cert=True
     )
 
     return connection
