@@ -1,0 +1,428 @@
+{% extends "base.html" %}
+
+{% block title %}My Trip Schedules | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <header class="driver-content-header">
+            <div>
+                <h1>My Trip Schedules</h1>
+                <p>View and manage all your assigned trips.</p>
+            </div>
+        </header>
+
+        <!-- SUMMARY -->
+        <section class="driver-schedule-summary">
+
+            <div class="driver-schedule-stat">
+                <span>Total Trips</span>
+                <strong id="totalScheduleTrips">0</strong>
+            </div>
+
+            <div class="driver-schedule-stat">
+                <span>Scheduled</span>
+                <strong id="scheduledScheduleTrips">0</strong>
+            </div>
+
+            <div class="driver-schedule-stat">
+                <span>Running</span>
+                <strong id="runningScheduleTrips">0</strong>
+            </div>
+
+            <div class="driver-schedule-stat">
+                <span>Completed</span>
+                <strong id="completedScheduleTrips">0</strong>
+            </div>
+
+        </section>
+
+        <!-- SEARCH AND FILTER -->
+        <section class="driver-schedule-section">
+
+            <div class="driver-schedule-toolbar">
+
+                <input
+                    type="text"
+                    id="scheduleSearch"
+                    placeholder="Search by route or bus..."
+                    aria-label="Search trips"
+                >
+
+                <select
+                    id="scheduleStatus"
+                    aria-label="Filter by trip status"
+                >
+                    <option value="all">All Trips</option>
+                    <option value="scheduled">Scheduled</option>
+                    <option value="running">Running</option>
+                    <option value="completed">Completed</option>
+                </select>
+
+                <button type="button" id="refreshSchedules">
+                    ↻ Refresh
+                </button>
+
+            </div>
+
+            <div id="scheduleLoading" class="driver-loading">
+                Loading your schedules...
+            </div>
+
+            <div id="scheduleError" class="driver-error" hidden></div>
+
+            <div id="scheduleEmpty" class="driver-schedule-empty" hidden>
+                No assigned trips found.
+            </div>
+
+            <div id="scheduleList" class="driver-schedule-list"></div>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+let allSchedules = [];
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    // LOAD SCHEDULES
+    loadSchedules();
+
+    // SEARCH
+    document.getElementById("scheduleSearch")
+        .addEventListener("input", filterSchedules);
+
+    // STATUS FILTER
+    document.getElementById("scheduleStatus")
+        .addEventListener("change", filterSchedules);
+
+    // REFRESH
+    document.getElementById("refreshSchedules")
+        .addEventListener("click", loadSchedules);
+
+    // LOGOUT
+    document.getElementById("logoutButton")
+        .addEventListener("click", async () => {
+
+            try {
+
+                const response = await fetch("/driver/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    window.location.href = "/driver/login";
+                } else {
+                    alert(result.message || "Logout failed.");
+                }
+
+            } catch (err) {
+
+                alert("Unable to logout. Please try again.");
+
+            }
+
+        });
+
+});
+
+
+// ========================================
+// LOAD SCHEDULES
+// ========================================
+
+async function loadSchedules() {
+
+    const loading = document.getElementById("scheduleLoading");
+    const error = document.getElementById("scheduleError");
+    const empty = document.getElementById("scheduleEmpty");
+    const list = document.getElementById("scheduleList");
+
+    loading.hidden = false;
+    error.hidden = true;
+    empty.hidden = true;
+
+    list.replaceChildren();
+
+    try {
+
+        const response = await fetch("/driver/my-schedules", {
+            credentials: "same-origin"
+        });
+
+        const responseText = await response.text();
+
+        let result;
+
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            throw new Error("Server returned an unexpected response.");
+        }
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        if (!response.ok || result.success === false) {
+            throw new Error(
+                result.message || "Unable to load schedules."
+            );
+        }
+
+        allSchedules = Array.isArray(result)
+            ? result
+            : (result.trips || result.schedules || []);
+
+        updateScheduleSummary();
+        setSidebarTripLinks();
+
+        loading.hidden = true;
+
+        filterSchedules();
+
+    } catch (err) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = err.message;
+
+    }
+
+}
+
+
+// ========================================
+// UPDATE SUMMARY
+// ========================================
+
+function updateScheduleSummary() {
+
+    document.getElementById("totalScheduleTrips").textContent =
+        allSchedules.length;
+
+    document.getElementById("scheduledScheduleTrips").textContent =
+        allSchedules.filter(t =>
+            String(t.status || "").toLowerCase() === "scheduled"
+        ).length;
+
+    document.getElementById("runningScheduleTrips").textContent =
+        allSchedules.filter(t =>
+            String(t.status || "").toLowerCase() === "running"
+        ).length;
+
+    document.getElementById("completedScheduleTrips").textContent =
+        allSchedules.filter(t =>
+            String(t.status || "").toLowerCase() === "completed"
+        ).length;
+
+}
+
+
+// ========================================
+// SHARED SIDEBAR TRIP LINKS
+// ========================================
+
+function setSidebarTripLinks() {
+
+    if (!allSchedules.length) return;
+
+    const tripId = allSchedules[0].trip_id || allSchedules[0].id;
+
+    if (!tripId) return;
+
+    const id = encodeURIComponent(tripId);
+
+    document.getElementById("navMyBus").href =
+        `/driver/bus-page/${id}`;
+
+    document.getElementById("navMyRoute").href =
+        `/driver/route-page/${id}`;
+
+    document.getElementById("navTripDetails").href =
+        `/driver/trip-page/${id}`;
+
+    document.getElementById("navUpdateStation").href =
+        `/driver/update-station-page/${id}`;
+
+    document.getElementById("navTripControl").href =
+        `/driver/trip-control-page/${id}`;
+
+}
+
+
+// ========================================
+// FILTER SCHEDULES
+// ========================================
+
+function filterSchedules() {
+
+    const search = document.getElementById("scheduleSearch")
+        .value.toLowerCase().trim();
+
+    const selectedStatus =
+        document.getElementById("scheduleStatus").value;
+
+    const filtered = allSchedules.filter(trip => {
+
+        const route = String(
+            trip.route_name || trip.route || ""
+        ).toLowerCase();
+
+        const bus = String(
+            trip.bus_name || trip.bus_number || ""
+        ).toLowerCase();
+
+        const status = String(
+            trip.status || ""
+        ).toLowerCase();
+
+        const matchesSearch =
+            route.includes(search) || bus.includes(search);
+
+        const matchesStatus =
+            selectedStatus === "all" || status === selectedStatus;
+
+        return matchesSearch && matchesStatus;
+
+    });
+
+    displaySchedules(filtered);
+
+}
+
+
+// ========================================
+// DISPLAY SCHEDULES
+// ========================================
+
+function displaySchedules(trips) {
+
+    const list = document.getElementById("scheduleList");
+    const empty = document.getElementById("scheduleEmpty");
+
+    list.replaceChildren();
+
+    if (!trips.length) {
+
+        empty.hidden = false;
+
+        empty.textContent = allSchedules.length
+            ? "No trips match your search or selected status."
+            : "No assigned trips found.";
+
+        return;
+    }
+
+    empty.hidden = true;
+
+    trips.forEach(trip => {
+
+        const card = document.createElement("article");
+        card.className = "driver-schedule-card";
+
+        // CARD HEADER
+        const heading = document.createElement("div");
+        heading.className = "driver-schedule-card-header";
+
+        const routeName = document.createElement("h2");
+        routeName.textContent =
+            trip.route_name || trip.route || "Assigned Route";
+
+        const status = document.createElement("span");
+
+        const tripStatus =
+            String(trip.status || "unknown").toLowerCase();
+
+        status.className =
+            `driver-schedule-status ${tripStatus}`;
+
+        status.textContent = tripStatus.toUpperCase();
+
+        heading.append(routeName, status);
+
+        // TRIP INFORMATION
+        const information = document.createElement("div");
+        information.className = "driver-schedule-information";
+
+        const fields = [
+            ["Bus", trip.bus_name || trip.bus_number || "--"],
+            ["Date", trip.trip_date || trip.date || "--"],
+            ["Departure", trip.departure_time || trip.start_time || "--"],
+            ["Trip ID", trip.trip_id || trip.id || "--"]
+        ];
+
+        fields.forEach(([label, value]) => {
+
+            const item = document.createElement("div");
+            item.className = "driver-schedule-info-item";
+
+            const labelElement = document.createElement("span");
+            labelElement.textContent = label;
+
+            const valueElement = document.createElement("strong");
+            valueElement.textContent = value;
+
+            item.append(labelElement, valueElement);
+
+            information.appendChild(item);
+
+        });
+
+        // VIEW TRIP BUTTON
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "driver-schedule-view-btn";
+        button.textContent = "View Trip Details";
+
+        button.addEventListener("click", () => {
+
+            const tripId = trip.trip_id || trip.id;
+
+            if (!tripId) {
+                alert("Trip ID is not available.");
+                return;
+            }
+
+            window.location.href =
+                `/driver/trip-page/${encodeURIComponent(tripId)}`;
+
+        });
+
+        card.append(heading, information, button);
+
+        list.appendChild(card);
+
+    });
+
+}
+
+</script>
+
+{% endblock %}

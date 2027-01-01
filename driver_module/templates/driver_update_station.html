@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+
+{% block title %}Update Current Station | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <header class="driver-content-header">
+            <div>
+                <h1>Update Current Station</h1>
+                <p>Select the station your bus has currently reached.</p>
+            </div>
+        </header>
+
+        <!-- UPDATE STATION CARD -->
+        <section class="driver-update-card">
+
+            <div class="driver-update-card-heading">
+
+                <div class="driver-update-heading-icon">⌖</div>
+
+                <div>
+                    <h2>Station Tracking</h2>
+                    <p>Keep your trip's current location updated.</p>
+                </div>
+
+            </div>
+
+            <div id="stationLoading" class="driver-loading">
+                Loading trip and route information...
+            </div>
+
+            <div id="stationError" class="driver-error" hidden></div>
+
+            <form id="stationForm" hidden>
+
+                <div class="driver-update-field">
+
+                    <label for="tripId">Trip ID</label>
+
+                    <input
+                        type="text"
+                        id="tripId"
+                        readonly>
+
+                </div>
+
+                <div class="driver-update-field">
+
+                    <label for="currentStation">
+                        Select Current Station
+                    </label>
+
+                    <select id="currentStation" required>
+
+                        <option value="">
+                            Select station
+                        </option>
+
+                    </select>
+
+                    <small>
+                        Select the latest station reached by your bus.
+                    </small>
+
+                </div>
+
+                <div
+                    id="stationMessage"
+                    class="driver-update-message"
+                    hidden>
+                </div>
+
+                <button type="submit" id="updateStationBtn">
+                    Update Current Station
+                </button>
+
+            </form>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+let currentTripId = null;
+
+
+// INITIALIZE PAGE
+document.addEventListener("DOMContentLoaded", () => {
+
+    loadStationInformation();
+
+    const logoutButton = document.getElementById("logoutButton");
+
+    if (logoutButton) {
+
+        logoutButton.addEventListener("click", async () => {
+
+            try {
+
+                await fetch("/driver/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+            } finally {
+
+                window.location.href = "/driver/login";
+
+            }
+
+        });
+
+    }
+
+});
+
+
+// LOAD ROUTE STATIONS
+async function loadStationInformation() {
+
+    const loading = document.getElementById("stationLoading");
+    const error = document.getElementById("stationError");
+    const form = document.getElementById("stationForm");
+
+    const pathParts = window.location.pathname.split("/");
+    currentTripId = pathParts[pathParts.length - 1];
+
+    if (!currentTripId || !/^\d+$/.test(currentTripId)) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = "Invalid trip ID.";
+
+        return;
+
+    }
+
+    document.getElementById("tripId").value = currentTripId;
+
+    // SET SHARED SIDEBAR LINKS
+    const encodedTripId = encodeURIComponent(currentTripId);
+
+    document.getElementById("navMyBus").href =
+        `/driver/bus-page/${encodedTripId}`;
+
+    document.getElementById("navMyRoute").href =
+        `/driver/route-page/${encodedTripId}`;
+
+    document.getElementById("navTripDetails").href =
+        `/driver/trip-page/${encodedTripId}`;
+
+    document.getElementById("navUpdateStation").href =
+        `/driver/update-station-page/${encodedTripId}`;
+
+    document.getElementById("navTripControl").href =
+        `/driver/trip-control-page/${encodedTripId}`;
+
+    document.getElementById("navUpdateStation").classList.add("active");
+
+    try {
+
+        const response = await fetch(
+            `/driver/my-route/${encodedTripId}`,
+            {
+                credentials: "same-origin"
+            }
+        );
+
+        const responseText = await response.text();
+
+        let result;
+
+        try {
+
+            result = JSON.parse(responseText);
+
+        } catch {
+
+            throw new Error(
+                "Server returned an unexpected response."
+            );
+
+        }
+
+        if (response.status === 401) {
+
+            window.location.href = "/driver/login";
+            return;
+
+        }
+
+        if (!response.ok || result.success === false) {
+
+            throw new Error(
+                result.message || "Unable to load route stations."
+            );
+
+        }
+
+        // BACKEND RETURNS result.stops
+        const stations = result.stops || [];
+
+        if (!stations.length) {
+
+            throw new Error(
+                "No stations are available for this trip."
+            );
+
+        }
+
+        // POPULATE DROPDOWN
+        const select = document.getElementById("currentStation");
+
+        select.replaceChildren();
+
+        const defaultOption = document.createElement("option");
+        defaultOption.value = "";
+        defaultOption.textContent = "Select station";
+
+        select.appendChild(defaultOption);
+
+        stations.forEach((station, index) => {
+
+            const option = document.createElement("option");
+
+            option.value = station.seq ?? index + 1;
+
+            option.textContent =
+                station.stop_name ||
+                `Station ${index + 1}`;
+
+            select.appendChild(option);
+
+        });
+
+        loading.hidden = true;
+        form.hidden = false;
+
+    } catch (err) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = err.message;
+
+    }
+
+}
+
+
+// UPDATE CURRENT STATION
+document.getElementById("stationForm")
+    .addEventListener("submit", async function(event) {
+
+        event.preventDefault();
+
+        const button = document.getElementById("updateStationBtn");
+
+        const stationSequence =
+            document.getElementById("currentStation").value;
+
+        if (!stationSequence) {
+
+            showStationMessage(
+                "Please select a station.",
+                false
+            );
+
+            return;
+
+        }
+
+        button.disabled = true;
+        button.textContent = "Updating...";
+
+        try {
+
+            const response = await fetch(
+                `/driver/update-station/${encodeURIComponent(currentTripId)}`,
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    credentials: "same-origin",
+
+                    body: JSON.stringify({
+                        current_stop_seq: Number(stationSequence)
+                    })
+                }
+            );
+
+            const responseText = await response.text();
+
+            let result;
+
+            try {
+
+                result = JSON.parse(responseText);
+
+            } catch {
+
+                throw new Error(
+                    "Server returned an unexpected response."
+                );
+
+            }
+
+            if (response.status === 401) {
+
+                window.location.href = "/driver/login";
+                return;
+
+            }
+
+            if (!response.ok || result.success === false) {
+
+                throw new Error(
+                    result.message || "Station update failed."
+                );
+
+            }
+
+            showStationMessage(
+                result.message ||
+                "Current station updated successfully.",
+                true
+            );
+
+        } catch (err) {
+
+            showStationMessage(err.message, false);
+
+        } finally {
+
+            button.disabled = false;
+            button.textContent = "Update Current Station";
+
+        }
+
+    });
+
+
+// DISPLAY SUCCESS / ERROR MESSAGE
+function showStationMessage(messageText, success) {
+
+    const message = document.getElementById("stationMessage");
+
+    message.hidden = false;
+    message.textContent = messageText;
+
+    message.className = success
+        ? "driver-update-message success"
+        : "driver-update-message error";
+
+}
+
+</script>
+
+{% endblock %}

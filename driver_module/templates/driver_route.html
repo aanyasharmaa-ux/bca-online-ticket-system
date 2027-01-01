@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+
+{% block title %}My Route | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <section class="driver-welcome-section">
+            <div>
+                <h1>My Assigned Route</h1>
+                <p>View your route information and all assigned stations.</p>
+            </div>
+
+            <a href="/driver/dashboard-page" class="driver-back-btn">
+                ← Dashboard
+            </a>
+        </section>
+
+        <div id="routeLoading" class="driver-loading">
+            Loading route details...
+        </div>
+
+        <div id="routeError" class="driver-error" hidden></div>
+
+        <section id="routeDetails" hidden>
+
+            <!-- ROUTE SUMMARY -->
+            <div class="driver-route-summary">
+
+                <div class="driver-route-summary-header">
+                    <div>
+                        <span class="driver-route-label">ASSIGNED ROUTE</span>
+                        <h2 id="routeName">Route Name</h2>
+                        <p id="routeNumber">Route information</p>
+                    </div>
+
+                    <div class="driver-route-icon">↗</div>
+                </div>
+
+                <div class="driver-route-endpoints">
+
+                    <div class="driver-route-endpoint">
+                        <span>STARTING STATION</span>
+                        <strong id="startStation">--</strong>
+                    </div>
+
+                    <div class="driver-route-direction">→</div>
+
+                    <div class="driver-route-endpoint">
+                        <span>DESTINATION STATION</span>
+                        <strong id="endStation">--</strong>
+                    </div>
+
+                </div>
+
+                <div class="driver-route-total">
+                    <span>Total Stations</span>
+                    <strong id="totalStops">0</strong>
+                </div>
+
+            </div>
+
+            <!-- STATIONS -->
+            <div class="driver-stations-section">
+
+                <div class="driver-stations-heading">
+                    <div>
+                        <h2>Route Stations</h2>
+                        <p>Follow the stations in the displayed order.</p>
+                    </div>
+                </div>
+
+                <div id="stationList" class="driver-station-list"></div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const loading = document.getElementById("routeLoading");
+    const error = document.getElementById("routeError");
+    const details = document.getElementById("routeDetails");
+    const stationList = document.getElementById("stationList");
+
+    // GET TRIP ID FROM URL
+
+    const pathParts = window.location.pathname.split("/");
+    const tripId = pathParts[pathParts.length - 1];
+
+    if (!tripId || !/^\d+$/.test(tripId)) {
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = "Invalid trip ID.";
+        return;
+    }
+
+    const encodedTripId = encodeURIComponent(tripId);
+
+    // SHARED SIDEBAR LINKS
+
+    const navMyBus = document.getElementById("navMyBus");
+    const navMyRoute = document.getElementById("navMyRoute");
+    const navTripDetails = document.getElementById("navTripDetails");
+    const navUpdateStation = document.getElementById("navUpdateStation");
+    const navTripControl = document.getElementById("navTripControl");
+
+    navMyBus.href =
+        "/driver/bus-page/" + encodedTripId;
+
+    navMyRoute.href =
+        "/driver/route-page/" + encodedTripId;
+
+    navTripDetails.href =
+        "/driver/trip-page/" + encodedTripId;
+
+    navUpdateStation.href =
+        "/driver/update-station-page/" + encodedTripId;
+
+    navTripControl.href =
+        "/driver/trip-control-page/" + encodedTripId;
+
+    // ACTIVE SIDEBAR ITEM
+
+    navMyRoute.classList.add("active");
+
+    // LOAD ROUTE DETAILS
+
+    async function loadRouteDetails() {
+
+        try {
+
+            const response = await fetch(
+                `/driver/my-route/${encodedTripId}`,
+                { credentials: "same-origin" }
+            );
+
+            const responseText = await response.text();
+
+            let result;
+
+            try {
+                result = JSON.parse(responseText);
+            } catch (parseError) {
+                console.error("Invalid server response:", responseText);
+
+                throw new Error(
+                    "Server returned an invalid response. Check Flask terminal."
+                );
+            }
+
+            if (response.status === 401) {
+                window.location.href = "/driver/login";
+                return;
+            }
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Unable to load route details."
+                );
+            }
+
+            const route = result.route || {};
+            const stops = result.stops || [];
+
+            if (stops.length === 0) {
+                throw new Error(
+                    "No station information is available for this route."
+                );
+            }
+
+            // ROUTE INFORMATION
+
+            document.getElementById("routeName").textContent =
+                route.route_name || "--";
+
+            document.getElementById("routeNumber").textContent =
+                route.route_no
+                    ? "Route No. " + route.route_no
+                    : "Assigned Driver Route";
+
+            document.getElementById("startStation").textContent =
+                stops[0].stop_name || "--";
+
+            document.getElementById("endStation").textContent =
+                stops[stops.length - 1].stop_name || "--";
+
+            document.getElementById("totalStops").textContent =
+                result.total_stops ?? stops.length;
+
+            // DISPLAY STATIONS
+
+            stationList.replaceChildren();
+
+            stops.forEach((stop, index) => {
+
+                const item = document.createElement("div");
+                item.className = "driver-station-item";
+
+                const number = document.createElement("span");
+                number.className = "driver-station-number";
+                number.textContent = stop.seq ?? index + 1;
+
+                const information = document.createElement("div");
+                information.className = "driver-station-information";
+
+                const name = document.createElement("strong");
+                name.textContent = stop.stop_name || "--";
+
+                information.appendChild(name);
+
+                if (index === 0 || index === stops.length - 1) {
+
+                    const label = document.createElement("small");
+
+                    label.textContent =
+                        index === 0
+                            ? "Starting Station"
+                            : "Destination";
+
+                    information.appendChild(label);
+                }
+
+                item.appendChild(number);
+                item.appendChild(information);
+
+                stationList.appendChild(item);
+
+            });
+
+            loading.hidden = true;
+            details.hidden = false;
+
+        } catch (err) {
+
+            loading.hidden = true;
+            error.hidden = false;
+            error.textContent = err.message;
+
+        }
+
+    }
+
+    // LOGOUT
+
+    document.getElementById("logoutButton")
+        .addEventListener("click", async function () {
+
+            try {
+
+                const response = await fetch("/driver/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    window.location.href = "/driver/login";
+                } else {
+                    alert(result.message || "Logout failed.");
+                }
+
+            } catch (err) {
+                alert("Unable to logout. Please try again.");
+            }
+
+        });
+
+    loadRouteDetails();
+
+});
+
+</script>
+
+{% endblock %}

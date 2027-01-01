@@ -1,0 +1,58 @@
+
+<aside class="driver-sidebar">
+
+    <div class="driver-sidebar-brand">
+        <!-- <div class="driver-brand-logo">T</div> -->
+        <div>
+            <h2>TransitOS</h2>
+            <span>Driver Portal</span>
+        </div>
+    </div>
+
+    <nav class="driver-sidebar-nav">
+
+        <a href="/driver/dashboard-page"
+           class="{% if request.path == '/driver/dashboard-page' %}active{% endif %}">
+           
+            Dashboard
+        </a>
+
+        <a href="#" id="navMyBus">
+            My Bus
+        </a>
+
+        <a href="#" id="navMyRoute">
+           My Route
+        </a>
+
+        <a href="/driver/schedules-page"
+           class="{% if request.path == '/driver/schedules-page' %}active{% endif %}">
+            Trips & Schedules
+        </a>
+
+        <a href="#" id="navTripDetails">
+             Trip Details
+        </a>
+
+        <a href="#" id="navUpdateStation">
+            Update Current Station
+        </a>
+
+        <a href="#" id="navTripControl">
+            Trip Management
+        </a>
+
+        <a href="/driver/reports-page"
+           class="{% if request.path == '/driver/reports-page' %}active{% endif %}">
+           Reports
+        </a>
+
+    </nav>
+
+    <div class="driver-sidebar-footer">
+        <button type="button" id="logoutButton">
+             Logout
+        </button>
+    </div>
+
+</aside>

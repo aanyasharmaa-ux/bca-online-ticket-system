@@ -1,0 +1,350 @@
+
+{% extends "base.html" %}
+
+{% block title %}Driver Dashboard | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN DASHBOARD -->
+    <main class="driver-main-content">
+
+        <section class="driver-welcome-section">
+
+            <div>
+                <h1>Welcome, <span id="driverName">{{ driver_name }}</span></h1>
+                <p>Here's your driver dashboard.</p>
+            </div>
+
+            <div class="driver-date-card">
+                <span>Today's Date</span>
+                <strong id="todayDate">--</strong>
+            </div>
+
+        </section>
+
+        <!-- SUMMARY CARDS -->
+        <section class="driver-summary-grid">
+
+            <div class="driver-summary-card">
+                <!-- <div class="driver-summary-icon">🚌</div> -->
+                <h3>Total Assigned Trips</h3>
+                <h2 id="totalTrips">{{ summary.total_trips }}</h2>
+            </div>
+
+            <div class="driver-summary-card">
+                <!-- <div class="driver-summary-icon">▶</div> -->
+                <h3>Running Trips</h3>
+                <h2 id="runningTrips">{{ summary.running_trips }}</h2>
+            </div>
+
+            <div class="driver-summary-card">
+                <!-- <div class="driver-summary-icon">✓</div> -->
+                <h3>Completed Trips</h3>
+                <h2 id="completedTrips">{{ summary.completed_trips }}</h2>
+            </div>
+
+            <div class="driver-summary-card">
+                <!-- <div class="driver-summary-icon">📅</div> -->
+                <h3>Scheduled Trips</h3>
+                <h2 id="scheduledTrips">{{ summary.scheduled_trips }}</h2>
+            </div>
+
+        </section>
+
+        <!-- ASSIGNED TRIPS -->
+        <section class="driver-trips-section">
+
+            <div class="driver-section-heading">
+
+                <div>
+                    <h2>My Assigned Trips</h2>
+                    <p>View your assigned buses, routes and trip details.</p>
+                </div>
+
+                <button type="button"
+                        class="driver-refresh-btn"
+                        id="refreshButton">
+                    ↻ Refresh
+                </button>
+
+            </div>
+
+            <div id="loadingMessage" class="driver-loading">
+                Loading your assigned trips...
+            </div>
+
+            <div id="errorMessage" class="driver-error"></div>
+
+            <div id="noTripsMessage" class="driver-empty" hidden>
+                <h3>No Assigned Trips</h3>
+                <p>You currently have no trips assigned to you.</p>
+            </div>
+
+            <div id="tripsContainer" class="driver-trips-grid"></div>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const tripsContainer = document.getElementById("tripsContainer");
+    const loadingMessage = document.getElementById("loadingMessage");
+    const errorMessage = document.getElementById("errorMessage");
+    const noTripsMessage = document.getElementById("noTripsMessage");
+
+    let assignedTrips = [];
+
+    // TODAY'S DATE
+    document.getElementById("todayDate").textContent =
+        new Date().toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "long",
+            year: "numeric"
+        });
+
+    // ESCAPE HTML
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, function (char) {
+            return {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            }[char];
+        });
+    }
+
+    // FORMAT DATE
+    function formatDate(value) {
+        if (!value) return "Not available";
+
+        const date = new Date(value);
+
+        if (isNaN(date)) return escapeHTML(value);
+
+        return date.toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+        });
+    }
+
+    // FORMAT TIME
+    function formatTime(value) {
+        if (!value) return "Not available";
+        return escapeHTML(String(value).substring(0, 5));
+    }
+
+    // CREATE TRIP CARD
+    function createTripCard(trip) {
+
+        const tripId = escapeHTML(trip.trip_id);
+
+        const busName = escapeHTML(
+            trip.bus_name || trip.bus || "Assigned Bus"
+        );
+
+        const routeName = escapeHTML(
+            trip.route_name || trip.route || "Route information unavailable"
+        );
+
+        const status = escapeHTML(trip.status || "Unknown");
+
+        const departure = formatTime(
+            trip.departure_time || trip.departure
+        );
+
+        return `
+            <div class="driver-trip-card">
+
+                <div class="driver-trip-card-heading">
+                    <h3>${routeName}</h3>
+                    <span class="driver-trip-status">
+                        ${status}
+                    </span>
+                </div>
+
+                <p><strong>Bus:</strong> ${busName}</p>
+
+                <p>
+                    <strong>Registration:</strong>
+                    ${escapeHTML(trip.registration_number || "Not available")}
+                </p>
+
+                <p>
+                    <strong>Departure:</strong>
+                    ${departure}
+                </p>
+
+                <p>
+                    <strong>Trip Date:</strong>
+                    ${formatDate(trip.trip_date)}
+                </p>
+
+                <div class="driver-trip-card-footer">
+
+                    <button type="button"
+                            class="driver-view-trip-btn"
+                            data-trip-id="${tripId}">
+                        View Trip Details
+                    </button>
+
+                    <button type="button"
+                            class="driver-manage-trip-btn"
+                            data-trip-id="${tripId}">
+                        Manage Trip
+                    </button>
+
+                </div>
+
+            </div>
+        `;
+    }
+
+    // LOAD DASHBOARD
+    async function loadDashboard() {
+
+        loadingMessage.hidden = false;
+        errorMessage.textContent = "";
+        noTripsMessage.hidden = true;
+        tripsContainer.innerHTML = "";
+
+        try {
+
+            const response = await fetch("/driver/dashboard", {
+                method: "GET",
+                credentials: "same-origin"
+            });
+
+            const result = await response.json();
+
+            if (response.status === 401) {
+                window.location.href = "/driver/login";
+                return;
+            }
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Unable to load dashboard."
+                );
+            }
+
+            assignedTrips = result.trips || [];
+
+            if (assignedTrips.length === 0) {
+                noTripsMessage.hidden = false;
+                return;
+            }
+
+            tripsContainer.innerHTML =
+                assignedTrips.map(createTripCard).join("");
+
+            // USE FIRST ASSIGNED TRIP FOR SIDEBAR NAVIGATION
+            const firstTripId = encodeURIComponent(
+                assignedTrips[0].trip_id
+            );
+
+            document.getElementById("navMyBus").href =
+                "/driver/bus-page/" + firstTripId;
+
+            document.getElementById("navMyRoute").href =
+                "/driver/route-page/" + firstTripId;
+
+            document.getElementById("navTripDetails").href =
+                "/driver/trip-page/" + firstTripId;
+
+            document.getElementById("navUpdateStation").href =
+                "/driver/update-station-page/" + firstTripId;
+
+            document.getElementById("navTripControl").href =
+                "/driver/trip-control-page/" + firstTripId;
+
+        } catch (error) {
+
+            errorMessage.textContent = error.message;
+
+        } finally {
+
+            loadingMessage.hidden = true;
+
+        }
+    }
+
+    // TRIP CARD BUTTONS
+    tripsContainer.addEventListener("click", function (event) {
+
+        const viewButton = event.target.closest(".driver-view-trip-btn");
+        const manageButton = event.target.closest(".driver-manage-trip-btn");
+
+        if (viewButton) {
+            window.location.href =
+                "/driver/trip-page/" +
+                encodeURIComponent(viewButton.dataset.tripId);
+        }
+
+        if (manageButton) {
+            window.location.href =
+                "/driver/trip-control-page/" +
+                encodeURIComponent(manageButton.dataset.tripId);
+        }
+
+    });
+
+    // REFRESH
+    document.getElementById("refreshButton")
+        .addEventListener("click", loadDashboard);
+
+    // LOGOUT
+    document.getElementById("logoutButton")
+        .addEventListener("click", async function () {
+
+            try {
+
+                const response = await fetch("/driver/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    window.location.href = "/driver/login";
+                } else {
+                    alert(result.message || "Logout failed.");
+                }
+
+            } catch (error) {
+                alert("Unable to logout. Please try again.");
+            }
+
+        });
+
+    // INITIALIZE
+    loadDashboard();
+
+});
+
+</script>
+
+{% endblock %}

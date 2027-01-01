@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+
+{% block title %}Trip Details | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <header class="driver-content-header">
+            <div>
+                <h1>Trip Details</h1>
+                <p>Complete information about your assigned trip.</p>
+            </div>
+        </header>
+
+        <div id="tripLoading" class="driver-loading">
+            Loading trip details...
+        </div>
+
+        <div id="tripError" class="driver-error" hidden></div>
+
+        <section id="tripDetails" hidden>
+
+            <!-- TRIP OVERVIEW -->
+            <div class="driver-trip-overview">
+
+                <div>
+                    <span>TRIP ID</span>
+                    <h2 id="tripId">--</h2>
+                </div>
+
+                <div class="driver-trip-status-area">
+                    <span>TRIP STATUS</span>
+                    <span id="tripStatus"
+                          class="driver-schedule-status">
+                        --
+                    </span>
+                </div>
+
+            </div>
+
+            <!-- INFORMATION CARDS -->
+            <div class="driver-trip-detail-grid">
+
+                <!-- BUS INFORMATION -->
+                <article class="driver-trip-detail-card">
+
+                    <div class="driver-detail-card-heading">
+                        <span class="driver-detail-icon">▣</span>
+                        <h3>Bus Information</h3>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Bus Name</span>
+                        <strong id="busName">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Registration Number</span>
+                        <strong id="busNumber">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Bus Type</span>
+                        <strong id="busType">--</strong>
+                    </div>
+
+                </article>
+
+                <!-- ROUTE INFORMATION -->
+                <article class="driver-trip-detail-card">
+
+                    <div class="driver-detail-card-heading">
+                        <span class="driver-detail-icon">↗</span>
+                        <h3>Route Information</h3>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Route</span>
+                        <strong id="routeName">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Starting Station</span>
+                        <strong id="startStation">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Destination</span>
+                        <strong id="endStation">--</strong>
+                    </div>
+
+                </article>
+
+                <!-- SCHEDULE INFORMATION -->
+                <article class="driver-trip-detail-card">
+
+                    <div class="driver-detail-card-heading">
+                        <span class="driver-detail-icon">▤</span>
+                        <h3>Schedule Information</h3>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Trip Date</span>
+                        <strong id="tripDate">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Departure Time</span>
+                        <strong id="departureTime">--</strong>
+                    </div>
+
+                </article>
+
+                <!-- CONDUCTOR INFORMATION -->
+                <article class="driver-trip-detail-card">
+
+                    <div class="driver-detail-card-heading">
+                        <span class="driver-detail-icon">♙</span>
+                        <h3>Conductor Information</h3>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Conductor Name</span>
+                        <strong id="conductorName">--</strong>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Contact Number</span>
+                        <strong id="conductorMobile">--</strong>
+                    </div>
+
+                </article>
+
+                <!-- CURRENT TRIP PROGRESS -->
+                <article class="driver-trip-detail-card">
+
+                    <div class="driver-detail-card-heading">
+                        <span class="driver-detail-icon">⌖</span>
+                        <h3>Current Trip Progress</h3>
+                    </div>
+
+                    <div class="driver-detail-row">
+                        <span>Current Station</span>
+                        <strong id="currentStation">--</strong>
+                    </div>
+
+                </article>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    loadTripDetails();
+
+    // SHARED SIDEBAR LOGOUT
+    document.getElementById("logoutButton")
+        .addEventListener("click", driverLogout);
+
+});
+
+
+// ========================================
+// LOAD TRIP DETAILS
+// ========================================
+
+async function loadTripDetails() {
+
+    const loading = document.getElementById("tripLoading");
+    const error = document.getElementById("tripError");
+    const details = document.getElementById("tripDetails");
+
+    const pathParts = window.location.pathname.split("/");
+    const tripId = pathParts[pathParts.length - 1];
+
+    if (!tripId || !/^\d+$/.test(tripId)) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = "Invalid trip ID.";
+
+        return;
+
+    }
+
+    const encodedTripId = encodeURIComponent(tripId);
+
+    try {
+
+        const response = await fetch(
+            `/driver/my-trip/${encodedTripId}`,
+            {
+                credentials: "same-origin"
+            }
+        );
+
+        const responseText = await response.text();
+
+        let result;
+
+        try {
+
+            result = JSON.parse(responseText);
+
+        } catch {
+
+            throw new Error(
+                "Server returned an unexpected response."
+            );
+
+        }
+
+        if (response.status === 401) {
+
+            window.location.href = "/driver/login";
+            return;
+
+        }
+
+        if (!response.ok || result.success === false) {
+
+            throw new Error(
+                result.message || "Unable to load trip details."
+            );
+
+        }
+
+        const trip = result.trip || result;
+        const bus = trip.bus || {};
+        const route = trip.route || {};
+        const conductor = trip.conductor || {};
+
+        const setText = (id, value) => {
+
+            document.getElementById(id).textContent =
+                value ?? "--";
+
+        };
+
+
+        // TRIP INFORMATION
+
+        setText(
+            "tripId",
+            trip.trip_id || trip.id || tripId
+        );
+
+
+        // BUS INFORMATION
+
+        setText(
+            "busName",
+            bus.bus_name || trip.bus_name
+        );
+
+        setText(
+            "busNumber",
+            bus.registration_number || trip.registration_number
+        );
+
+        setText(
+            "busType",
+            bus.bus_type || trip.bus_type
+        );
+
+
+        // ROUTE INFORMATION
+
+        setText(
+            "routeName",
+            route.route_name || trip.route_name
+        );
+
+        setText(
+            "startStation",
+            route.start_station || trip.start_station
+        );
+
+        setText(
+            "endStation",
+            route.end_station || trip.end_station
+        );
+
+
+        // SCHEDULE INFORMATION
+
+        setText("tripDate", trip.trip_date);
+
+        setText(
+            "departureTime",
+            trip.departure_time || trip.start_time
+        );
+
+
+        // CONDUCTOR INFORMATION
+
+        setText(
+            "conductorName",
+            conductor.name || trip.conductor_name
+        );
+
+        setText(
+            "conductorMobile",
+            conductor.mobile || trip.conductor_mobile
+        );
+
+
+        // CURRENT TRIP PROGRESS
+
+        setText(
+            "currentStation",
+            trip.current_station ||
+            trip.current_stop ||
+            "--"
+        );
+
+
+        // TRIP STATUS
+
+        const status = document.getElementById("tripStatus");
+
+        const tripStatus =
+            String(trip.status || "unknown").toLowerCase();
+
+        status.textContent = tripStatus.toUpperCase();
+
+        status.className =
+            `driver-schedule-status ${tripStatus}`;
+
+
+        // SHARED SIDEBAR LINKS
+
+        document.getElementById("navMyBus").href =
+            `/driver/bus-page/${encodedTripId}`;
+
+        document.getElementById("navMyRoute").href =
+            `/driver/route-page/${encodedTripId}`;
+
+        document.getElementById("navTripDetails").href =
+            `/driver/trip-page/${encodedTripId}`;
+
+        document.getElementById("navUpdateStation").href =
+            `/driver/update-station-page/${encodedTripId}`;
+
+        document.getElementById("navTripControl").href =
+            `/driver/trip-control-page/${encodedTripId}`;
+
+        // ACTIVE SIDEBAR ITEM
+
+        document.getElementById("navTripDetails")
+            .classList.add("active");
+
+
+        loading.hidden = true;
+        details.hidden = false;
+
+    } catch (err) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = err.message;
+
+    }
+
+}
+
+
+// ========================================
+// DRIVER LOGOUT
+// ========================================
+
+async function driverLogout() {
+
+    try {
+
+        const response = await fetch("/driver/logout", {
+
+            method: "POST",
+            credentials: "same-origin"
+
+        });
+
+        if (response.ok) {
+
+            window.location.href = "/driver/login";
+
+        } else {
+
+            alert("Unable to logout. Please try again.");
+
+        }
+
+    } catch (error) {
+
+        alert("Logout failed. Please try again.");
+
+    }
+
+}
+
+</script>
+
+{% endblock %}

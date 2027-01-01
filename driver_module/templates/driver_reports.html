@@ -1,0 +1,855 @@
+{% extends "base.html" %}
+
+{% block title %}Driver Reports | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+
+<style>
+.driver-reports-page {
+    padding: 25px;
+    color: #290A25;
+}
+
+.reports-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.reports-header h1 {
+    margin: 0 0 7px;
+    color: #3A0F34;
+}
+
+.reports-header p {
+    color: #777;
+    margin: 0;
+}
+
+.report-filter-card,
+.report-section,
+.report-summary-card {
+    background: #fff;
+    border-radius: 13px;
+    padding: 22px;
+    box-shadow: 0 3px 15px rgba(58,15,52,0.07);
+}
+
+.report-filter-card {
+    margin-bottom: 25px;
+}
+
+.report-filter-card h3,
+.report-section h3 {
+    color: #3A0F34;
+    margin: 0 0 18px;
+}
+
+.report-filters {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.report-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+    min-width: 170px;
+}
+
+.report-field label {
+    font-weight: 600;
+    color: #3A0F34;
+    font-size: 13px;
+}
+
+.report-field input {
+    padding: 11px;
+    border: 1px solid #DDE3E8;
+    border-radius: 7px;
+    outline: none;
+    width: 100%;
+}
+
+.report-field input:focus {
+    border-color: #3A0F34;
+}
+
+.report-btn {
+    border: none;
+    padding: 11px 19px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 600;
+    background: #3A0F34;
+    color: white;
+    transition: 0.2s;
+}
+
+.report-btn:hover {
+    background: #EAA000;
+    color: #290A25;
+    transform: translateY(-2px);
+}
+
+.report-btn.secondary {
+    background: #DDE3E8;
+    color: #3A0F34;
+}
+
+.report-btn.secondary:hover {
+    background: #EAA000;
+}
+
+.report-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(150px, 1fr));
+    gap: 18px;
+    margin-bottom: 25px;
+}
+
+.report-summary-card {
+    border-left: 4px solid #EAA000;
+}
+
+.report-summary-card span {
+    display: block;
+    color: #777;
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+
+.report-summary-card strong {
+    font-size: 27px;
+    color: #3A0F34;
+}
+
+.report-section {
+    margin-bottom: 25px;
+    overflow: hidden;
+}
+
+.report-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.report-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 650px;
+}
+
+.report-table th,
+.report-table td {
+    padding: 13px 12px;
+    text-align: left;
+    border-bottom: 1px solid #edf0f2;
+    font-size: 13px;
+}
+
+.report-table th {
+    background: #3A0F34;
+    color: white;
+    font-weight: 600;
+}
+
+.report-table tr:hover td {
+    background: #faf8fa;
+}
+
+.report-status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.report-status.completed {
+    background: #e3f5e9;
+    color: #18753a;
+}
+
+.report-status.running {
+    background: #fff1d2;
+    color: #8a5900;
+}
+
+.report-status.scheduled {
+    background: #e5edf9;
+    color: #28558c;
+}
+
+.report-empty {
+    text-align: center;
+    color: #777;
+    padding: 25px;
+}
+
+.report-message {
+    padding: 13px 16px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    display: none;
+}
+
+.report-message.error {
+    display: block;
+    background: #fde8e8;
+    color: #a21d1d;
+}
+
+.report-message.success {
+    display: block;
+    background: #e5f5e9;
+    color: #18753a;
+}
+
+.report-loading {
+    text-align: center;
+    padding: 25px;
+    color: #777;
+}
+
+.report-print-heading {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .report-summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 550px) {
+    .driver-reports-page {
+        padding: 15px;
+    }
+
+    .report-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .reports-header {
+        align-items: flex-start;
+    }
+}
+
+@media print {
+    body {
+        background: white !important;
+    }
+
+    .driver-sidebar,
+    .reports-header button,
+    .report-filter-card,
+    .report-actions,
+    .driver-content-header {
+        display: none !important;
+    }
+
+    .driver-main-content,
+    .driver-reports-page {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .report-print-heading {
+        display: block;
+        margin-bottom: 20px;
+    }
+
+    .report-summary-card,
+    .report-section {
+        box-shadow: none;
+        border: 1px solid #ddd;
+        break-inside: avoid;
+    }
+
+    .report-table th {
+        background: #3A0F34 !important;
+        color: white !important;
+        print-color-adjust: exact;
+    }
+}
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<div class="driver-layout">
+
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <div class="driver-reports-page">
+
+            <div class="reports-header">
+                <div>
+                    <h1>Driver Reports</h1>
+                    <p>View your trip history and monthly performance summary.</p>
+                </div>
+
+                <div class="report-actions">
+                    <button class="report-btn"
+                            type="button"
+                            onclick="printReport()">
+                        Print / Save PDF
+                    </button>
+                </div>
+            </div>
+
+            <div id="reportMessage" class="report-message"></div>
+
+            <!-- DATE FILTER -->
+            <section class="report-filter-card">
+
+                <h3>Filter Reports</h3>
+
+                <div class="report-filters">
+
+                    <div class="report-field">
+                        <label for="startDate">Start Date</label>
+                        <input type="date" id="startDate">
+                    </div>
+
+                    <div class="report-field">
+                        <label for="endDate">End Date</label>
+                        <input type="date" id="endDate">
+                    </div>
+
+                    <button class="report-btn"
+                            type="button"
+                            onclick="loadReports()">
+                        Apply Filter
+                    </button>
+
+                    <button class="report-btn secondary"
+                            type="button"
+                            onclick="resetFilters()">
+                        Reset
+                    </button>
+
+                </div>
+
+            </section>
+
+            <!-- PRINT HEADING -->
+            <div class="report-print-heading">
+                <h1>TransitOS - Driver Report</h1>
+                <p id="printDriverName"></p>
+                <p id="printReportDate"></p>
+            </div>
+
+            <!-- SUMMARY CARDS -->
+            <div class="report-summary-grid">
+
+                <div class="report-summary-card">
+                    <span>Total Trips</span>
+                    <strong id="totalTrips">0</strong>
+                </div>
+
+                <div class="report-summary-card">
+                    <span>Completed Trips</span>
+                    <strong id="completedTrips">0</strong>
+                </div>
+
+                <div class="report-summary-card">
+                    <span>Running Trips</span>
+                    <strong id="runningTrips">0</strong>
+                </div>
+
+                <div class="report-summary-card">
+                    <span>Scheduled Trips</span>
+                    <strong id="scheduledTrips">0</strong>
+                </div>
+
+            </div>
+
+            <!-- MONTHLY SUMMARY -->
+            <section class="report-section">
+
+                <h3>Monthly Trip Summary</h3>
+
+                <div class="report-table-wrapper">
+
+                    <table class="report-table">
+
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th>Total Trips</th>
+                                <th>Completed</th>
+                                <th>Running</th>
+                                <th>Scheduled</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="monthlyReportBody">
+                            <tr>
+                                <td colspan="5" class="report-empty">
+                                    Loading monthly reports...
+                                </td>
+                            </tr>
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+            <!-- TRIP HISTORY -->
+            <section class="report-section">
+
+                <h3>Trip History</h3>
+
+                <div class="report-table-wrapper">
+
+                    <table class="report-table">
+
+                        <thead>
+                            <tr>
+                                <th>Trip ID</th>
+                                <th>Date</th>
+                                <th>Departure</th>
+                                <th>Bus</th>
+                                <th>Registration</th>
+                                <th>Route</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="tripReportBody">
+                            <tr>
+                                <td colspan="7" class="report-empty">
+                                    Loading trip history...
+                                </td>
+                            </tr>
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+// INITIALIZE PAGE
+document.addEventListener("DOMContentLoaded", function () {
+
+    const logoutButton = document.getElementById("logoutButton");
+
+    if (logoutButton) {
+        logoutButton.addEventListener("click", driverLogout);
+    }
+
+    setSidebarTripLinks();
+
+    loadReports();
+
+});
+
+
+// ==================================================
+// SET SHARED SIDEBAR TRIP LINKS
+// ==================================================
+
+async function setSidebarTripLinks() {
+
+    try {
+
+        const response = await fetch("/driver/dashboard", {
+            credentials: "same-origin"
+        });
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            return;
+        }
+
+        const trips = result.trips || [];
+
+        if (!trips.length) {
+            return;
+        }
+
+        const tripId = trips[0].trip_id;
+
+        if (!tripId) {
+            return;
+        }
+
+        const encodedTripId = encodeURIComponent(tripId);
+
+        document.getElementById("navMyBus").href =
+            `/driver/bus-page/${encodedTripId}`;
+
+        document.getElementById("navMyRoute").href =
+            `/driver/route-page/${encodedTripId}`;
+
+        document.getElementById("navTripDetails").href =
+            `/driver/trip-page/${encodedTripId}`;
+
+        document.getElementById("navUpdateStation").href =
+            `/driver/update-station-page/${encodedTripId}`;
+
+        document.getElementById("navTripControl").href =
+            `/driver/trip-control-page/${encodedTripId}`;
+
+    } catch (error) {
+
+        console.error("Sidebar trip links error:", error);
+
+    }
+
+}
+
+
+// ==================================================
+// LOAD DRIVER REPORTS
+// ==================================================
+
+async function loadReports() {
+
+    const startDate = document.getElementById("startDate").value;
+    const endDate = document.getElementById("endDate").value;
+
+    const message = document.getElementById("reportMessage");
+
+    message.className = "report-message";
+    message.textContent = "";
+
+    if (startDate && endDate && startDate > endDate) {
+
+        showReportMessage(
+            "Start date cannot be after end date.",
+            false
+        );
+
+        return;
+    }
+
+    const params = new URLSearchParams();
+
+    if (startDate) params.append("start_date", startDate);
+    if (endDate) params.append("end_date", endDate);
+
+    document.getElementById("tripReportBody").innerHTML = `
+        <tr>
+            <td colspan="7" class="report-empty">
+                Loading trip history...
+            </td>
+        </tr>
+    `;
+
+    try {
+
+        const response = await fetch(
+            `/driver/reports?${params.toString()}`,
+            {
+                credentials: "same-origin"
+            }
+        );
+
+        const result = await response.json();
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.message || "Unable to load reports."
+            );
+        }
+
+        displaySummary(result.summary);
+        displayMonthlyReports(result.monthly_summary);
+        displayTrips(result.trips);
+
+        document.getElementById("printDriverName").textContent =
+            "Driver: " + result.driver.name;
+
+        document.getElementById("printReportDate").textContent =
+            "Generated on: " + new Date().toLocaleDateString();
+
+        showReportMessage(
+            "Reports generated successfully.",
+            true
+        );
+
+    } catch (error) {
+
+        showReportMessage(error.message, false);
+
+        document.getElementById("tripReportBody").innerHTML = `
+            <tr>
+                <td colspan="7" class="report-empty">
+                    Unable to load trip reports.
+                </td>
+            </tr>
+        `;
+
+    }
+
+}
+
+
+// ==================================================
+// DISPLAY SUMMARY
+// ==================================================
+
+function displaySummary(summary) {
+
+    document.getElementById("totalTrips").textContent =
+        summary.total_trips ?? 0;
+
+    document.getElementById("completedTrips").textContent =
+        summary.completed_trips ?? 0;
+
+    document.getElementById("runningTrips").textContent =
+        summary.running_trips ?? 0;
+
+    document.getElementById("scheduledTrips").textContent =
+        summary.scheduled_trips ?? 0;
+
+}
+
+
+// ==================================================
+// DISPLAY MONTHLY REPORTS
+// ==================================================
+
+function displayMonthlyReports(monthlyReports) {
+
+    const tbody = document.getElementById("monthlyReportBody");
+
+    if (!monthlyReports || monthlyReports.length === 0) {
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="report-empty">
+                    No monthly records available.
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    tbody.innerHTML = "";
+
+    monthlyReports.forEach(report => {
+
+        const row = document.createElement("tr");
+
+        const values = [
+            report.month || "--",
+            report.total_trips ?? 0,
+            report.completed_trips ?? 0,
+            report.running_trips ?? 0,
+            report.scheduled_trips ?? 0
+        ];
+
+        values.forEach(value => {
+
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+
+        });
+
+        tbody.appendChild(row);
+
+    });
+
+}
+
+
+// ==================================================
+// DISPLAY TRIP HISTORY
+// ==================================================
+
+function displayTrips(trips) {
+
+    const tbody = document.getElementById("tripReportBody");
+
+    if (!trips || trips.length === 0) {
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7" class="report-empty">
+                    No trips found for the selected dates.
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    tbody.innerHTML = "";
+
+    trips.forEach(trip => {
+
+        const row = document.createElement("tr");
+
+        const status = (trip.status || "unknown").toLowerCase();
+
+        const values = [
+            trip.trip_id,
+            formatDate(trip.trip_date),
+            trip.departure_time || "--",
+            trip.bus_name || "--",
+            trip.registration_no || "--",
+            trip.route_name || "--"
+        ];
+
+        values.forEach(value => {
+
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+
+        });
+
+        const statusCell = document.createElement("td");
+
+        const badge = document.createElement("span");
+
+        badge.className = "report-status " + status;
+        badge.textContent = status;
+
+        statusCell.appendChild(badge);
+        row.appendChild(statusCell);
+
+        tbody.appendChild(row);
+
+    });
+
+}
+
+
+// ==================================================
+// FORMAT DATE
+// ==================================================
+
+function formatDate(value) {
+
+    if (!value) return "--";
+
+    const date = new Date(value);
+
+    if (isNaN(date.getTime())) return value;
+
+    return date.toLocaleDateString("en-IN");
+
+}
+
+
+// ==================================================
+// RESET FILTERS
+// ==================================================
+
+function resetFilters() {
+
+    document.getElementById("startDate").value = "";
+    document.getElementById("endDate").value = "";
+
+    loadReports();
+
+}
+
+
+// ==================================================
+// PRINT / SAVE PDF
+// ==================================================
+
+function printReport() {
+
+    window.print();
+
+}
+
+
+// ==================================================
+// DISPLAY MESSAGE
+// ==================================================
+
+function showReportMessage(message, success) {
+
+    const element = document.getElementById("reportMessage");
+
+    element.textContent = message;
+
+    element.className = success
+        ? "report-message success"
+        : "report-message error";
+
+}
+
+
+// ==================================================
+// DRIVER LOGOUT
+// ==================================================
+
+async function driverLogout() {
+
+    try {
+
+        const response = await fetch("/driver/logout", {
+            method: "POST",
+            credentials: "same-origin"
+        });
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        window.location.href = "/driver/login";
+
+    } catch (error) {
+
+        window.location.href = "/driver/login";
+
+    }
+
+}
+
+</script>
+
+{% endblock %}

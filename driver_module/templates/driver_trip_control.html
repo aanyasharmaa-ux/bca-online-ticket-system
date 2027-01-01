@@ -1,0 +1,527 @@
+{% extends "base.html" %}
+
+{% block title %}Trip Management | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <!-- MAIN CONTENT -->
+    <main class="driver-main-content">
+
+        <header class="driver-content-header">
+            <div>
+                <h1>Trip Management</h1>
+                <p>Manage the start and completion of your assigned trip.</p>
+            </div>
+        </header>
+
+        <section class="driver-control-page-content">
+
+            <div class="driver-control-heading">
+                <div>
+                    <h2>Trip Operations</h2>
+                    <p>Check your current trip status and manage trip operations.</p>
+                </div>
+            </div>
+
+            <div class="driver-trip-control-card">
+
+                <div id="controlLoading" class="driver-loading">
+                    Loading trip information...
+                </div>
+
+                <div id="controlError" class="driver-error" hidden></div>
+
+                <div id="controlDetails" hidden>
+
+                    <div class="driver-control-info-grid">
+
+                        <div class="driver-control-info-box">
+                            <span>TRIP ID</span>
+                            <strong id="controlTripId">--</strong>
+                        </div>
+
+                        <div class="driver-control-info-box">
+                            <span>CURRENT TRIP STATUS</span>
+                            <strong id="controlTripStatus"
+                                    class="driver-control-status-value">
+                                --
+                            </strong>
+                        </div>
+
+                    </div>
+
+                    <div class="driver-control-divider"></div>
+
+                    <div class="driver-control-action-heading">
+                        <h3>Trip Actions</h3>
+                        <p>Use the appropriate action to update your trip.</p>
+                    </div>
+
+                    <div class="driver-control-buttons">
+
+                        <button
+                            type="button"
+                            id="startTripBtn"
+                            class="driver-start-trip-btn"
+                            onclick="manageTrip('start')">
+
+                            <span>▶</span>
+                            Start Trip
+
+                        </button>
+
+                        <button
+                            type="button"
+                            id="endTripBtn"
+                            class="driver-end-trip-btn"
+                            onclick="manageTrip('end')">
+
+                            <span>■</span>
+                            End Trip
+
+                        </button>
+
+                    </div>
+
+                    <div id="controlMessage"
+                         class="driver-control-message"
+                         hidden>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<!-- CUSTOM TRIP CONFIRMATION MODAL -->
+
+<div id="tripConfirmModal"
+     class="trip-confirm-overlay"
+     hidden>
+
+    <div class="trip-confirm-modal">
+
+        <div class="trip-confirm-icon">!</div>
+
+        <h3 id="tripConfirmTitle">Confirm Trip Action</h3>
+
+        <p id="tripConfirmMessage"></p>
+
+        <div class="trip-confirm-actions">
+
+            <button type="button"
+                    id="cancelTripConfirm"
+                    class="trip-cancel-btn">
+                Cancel
+            </button>
+
+            <button type="button"
+                    id="confirmTripAction"
+                    class="trip-confirm-btn">
+                Confirm
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+let controlTripId = null;
+let currentTripStatus = "";
+let tripActionInProgress = false;
+
+
+// INITIALIZE
+document.addEventListener("DOMContentLoaded", () => {
+
+    loadControlDetails();
+
+    // SHARED SIDEBAR LOGOUT
+    document.getElementById("logoutButton")
+        .addEventListener("click", driverLogout);
+
+});
+
+
+// ========================================
+// LOAD TRIP INFORMATION
+// ========================================
+
+async function loadControlDetails() {
+
+    const loading = document.getElementById("controlLoading");
+    const error = document.getElementById("controlError");
+    const details = document.getElementById("controlDetails");
+
+    const pathParts = window.location.pathname.split("/");
+    controlTripId = pathParts[pathParts.length - 1];
+
+    if (!controlTripId || !/^\d+$/.test(controlTripId)) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = "Invalid trip ID.";
+        return;
+
+    }
+
+    const encodedTripId = encodeURIComponent(controlTripId);
+
+    // SHARED SIDEBAR LINKS
+
+    document.getElementById("navMyBus").href =
+        `/driver/bus-page/${encodedTripId}`;
+
+    document.getElementById("navMyRoute").href =
+        `/driver/route-page/${encodedTripId}`;
+
+    document.getElementById("navTripDetails").href =
+        `/driver/trip-page/${encodedTripId}`;
+
+    document.getElementById("navUpdateStation").href =
+        `/driver/update-station-page/${encodedTripId}`;
+
+    document.getElementById("navTripControl").href =
+        `/driver/trip-control-page/${encodedTripId}`;
+
+    // ACTIVE SIDEBAR ITEM
+    document.getElementById("navTripControl")
+        .classList.add("active");
+
+    try {
+
+        const response = await fetch(
+            `/driver/my-trip/${encodedTripId}`,
+            {
+                credentials: "same-origin"
+            }
+        );
+
+        const responseText = await response.text();
+
+        let result;
+
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            throw new Error("Invalid server response.");
+        }
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        if (!response.ok || result.success === false) {
+            throw new Error(
+                result.message || "Unable to load trip information."
+            );
+        }
+
+        const trip = result.trip || result;
+
+        currentTripStatus = (trip.status || "").toLowerCase();
+
+        document.getElementById("controlTripId").textContent =
+            trip.trip_id || trip.id || controlTripId;
+
+        updateTripStatusDisplay();
+
+        loading.hidden = true;
+        details.hidden = false;
+
+    } catch (err) {
+
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = err.message;
+
+    }
+
+}
+
+
+// ========================================
+// UPDATE STATUS DISPLAY
+// ========================================
+
+function updateTripStatusDisplay() {
+
+    const status = document.getElementById("controlTripStatus");
+    const startButton = document.getElementById("startTripBtn");
+    const endButton = document.getElementById("endTripBtn");
+
+    status.textContent =
+        currentTripStatus.toUpperCase() || "UNKNOWN";
+
+    status.className =
+        `driver-control-status-value ${currentTripStatus}`;
+
+    startButton.disabled =
+        currentTripStatus !== "scheduled" || tripActionInProgress;
+
+    endButton.disabled =
+        currentTripStatus !== "running" || tripActionInProgress;
+
+    if (currentTripStatus === "completed") {
+
+        startButton.hidden = true;
+        endButton.hidden = true;
+
+    } else {
+
+        startButton.hidden = false;
+        endButton.hidden = false;
+
+    }
+
+}
+
+
+// ========================================
+// CUSTOM CONFIRMATION MODAL
+// ========================================
+
+function confirmTripAction(action) {
+
+    return new Promise((resolve) => {
+
+        const modal = document.getElementById("tripConfirmModal");
+        const title = document.getElementById("tripConfirmTitle");
+        const message = document.getElementById("tripConfirmMessage");
+
+        const confirmButton =
+            document.getElementById("confirmTripAction");
+
+        const cancelButton =
+            document.getElementById("cancelTripConfirm");
+
+        title.textContent = action === "start"
+            ? "Start Trip?"
+            : "End Trip?";
+
+        message.textContent = action === "start"
+            ? "Are you sure you want to start this trip?"
+            : "Are you sure you want to complete this trip?";
+
+        confirmButton.textContent = action === "start"
+            ? "Yes, Start Trip"
+            : "Yes, End Trip";
+
+        modal.hidden = false;
+
+        function cleanup(value) {
+
+            modal.hidden = true;
+
+            confirmButton.removeEventListener("click", confirmHandler);
+            cancelButton.removeEventListener("click", cancelHandler);
+
+            modal.removeEventListener("click", outsideHandler);
+            document.removeEventListener("keydown", escapeHandler);
+
+            resolve(value);
+
+        }
+
+        function confirmHandler() {
+            cleanup(true);
+        }
+
+        function cancelHandler() {
+            cleanup(false);
+        }
+
+        function outsideHandler(event) {
+
+            if (event.target === modal) {
+                cleanup(false);
+            }
+
+        }
+
+        function escapeHandler(event) {
+
+            if (event.key === "Escape") {
+                cleanup(false);
+            }
+
+        }
+
+        confirmButton.addEventListener("click", confirmHandler);
+        cancelButton.addEventListener("click", cancelHandler);
+
+        modal.addEventListener("click", outsideHandler);
+        document.addEventListener("keydown", escapeHandler);
+
+    });
+
+}
+
+
+// ========================================
+// START / END TRIP
+// ========================================
+
+async function manageTrip(action) {
+
+    if (tripActionInProgress) return;
+
+    const button = action === "start"
+        ? document.getElementById("startTripBtn")
+        : document.getElementById("endTripBtn");
+
+    const endpoint = action === "start"
+        ? `/driver/start-trip/${encodeURIComponent(controlTripId)}`
+        : `/driver/end-trip/${encodeURIComponent(controlTripId)}`;
+
+    const confirmed = await confirmTripAction(action);
+
+    if (!confirmed) return;
+
+    tripActionInProgress = true;
+
+    updateTripStatusDisplay();
+
+    button.textContent =
+        action === "start" ? "Starting..." : "Ending...";
+
+    try {
+
+        const response = await fetch(endpoint, {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            credentials: "same-origin"
+
+        });
+
+        const responseText = await response.text();
+
+        let result;
+
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            throw new Error("Invalid server response.");
+        }
+
+        if (response.status === 401) {
+            window.location.href = "/driver/login";
+            return;
+        }
+
+        if (!response.ok || result.success === false) {
+            throw new Error(
+                result.message || "Unable to update trip status."
+            );
+        }
+
+        currentTripStatus =
+            action === "start" ? "running" : "completed";
+
+        showControlMessage(
+            result.message ||
+            (action === "start"
+                ? "Trip started successfully."
+                : "Trip completed successfully."),
+            true
+        );
+
+    } catch (err) {
+
+        showControlMessage(err.message, false);
+
+    } finally {
+
+        tripActionInProgress = false;
+
+        updateTripStatusDisplay();
+
+    }
+
+}
+
+
+// ========================================
+// SHOW SUCCESS / ERROR MESSAGE
+// ========================================
+
+function showControlMessage(messageText, success) {
+
+    const message = document.getElementById("controlMessage");
+
+    message.hidden = false;
+    message.textContent = messageText;
+
+    message.className = success
+        ? "driver-control-message success"
+        : "driver-control-message error";
+
+}
+
+
+// ========================================
+// DRIVER LOGOUT
+// ========================================
+
+async function driverLogout() {
+
+    try {
+
+        const response = await fetch("/driver/logout", {
+
+            method: "POST",
+            credentials: "same-origin"
+
+        });
+
+        if (response.ok) {
+
+            window.location.href = "/driver/login";
+
+        } else {
+
+            alert("Unable to logout. Please try again.");
+
+        }
+
+    } catch (error) {
+
+        alert("Logout failed. Please try again.");
+
+    }
+
+}
+
+</script>
+
+{% endblock %}

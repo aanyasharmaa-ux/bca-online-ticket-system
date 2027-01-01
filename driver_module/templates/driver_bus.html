@@ -1,0 +1,235 @@
+
+{% extends "base.html" %}
+
+{% block title %}My Bus | TransitOS{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet"
+      href="{{ url_for('driver.static', filename='css/driver_style.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="driver-layout">
+
+    <!-- SHARED SIDEBAR -->
+    {% include "driver_sidebar.html" %}
+
+    <main class="driver-main-content">
+
+        <section class="driver-welcome-section">
+            <div>
+                <h1>My Assigned Bus</h1>
+                <p>View information about your assigned bus.</p>
+            </div>
+
+            <a href="/driver/dashboard-page" class="driver-back-btn">
+                ← Dashboard
+            </a>
+        </section>
+
+        <div id="busLoading" class="driver-loading">
+            Loading bus details...
+        </div>
+
+        <div id="busError" class="driver-error" hidden></div>
+
+        <section id="busDetails" class="driver-bus-card" hidden>
+
+            <div class="driver-bus-card-header">
+
+                <div>
+                    <span class="driver-bus-label">ASSIGNED VEHICLE</span>
+                    <h2 id="busName">Bus Name</h2>
+                    <p id="busNumber">Registration Number</p>
+                </div>
+
+                <div class="driver-bus-icon">🚌</div>
+
+            </div>
+
+            <div class="driver-bus-information">
+
+                <div class="driver-bus-info-item">
+                    <span>Bus Type</span>
+                    <strong id="busType">--</strong>
+                </div>
+
+                <div class="driver-bus-info-item">
+                    <span>Seating Category</span>
+                    <strong id="busCategory">--</strong>
+                </div>
+
+                <div class="driver-bus-info-item">
+                    <span>Total Seats</span>
+                    <strong id="busSeats">--</strong>
+                </div>
+
+                <div class="driver-bus-info-item">
+                    <span>GPS Availability</span>
+                    <strong id="busGPS">--</strong>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const loading = document.getElementById("busLoading");
+    const error = document.getElementById("busError");
+    const details = document.getElementById("busDetails");
+
+    // GET TRIP ID FROM URL
+    // /driver/bus-page/90001
+
+    const pathParts = window.location.pathname.split("/");
+    const tripId = pathParts[pathParts.length - 1];
+
+    if (!tripId || tripId === "bus-page") {
+        loading.hidden = true;
+        error.hidden = false;
+        error.textContent = "Trip ID is missing.";
+        return;
+    }
+
+    // SHARED SIDEBAR NAVIGATION
+
+    document.getElementById("navMyBus").href =
+        "/driver/bus-page/" + encodeURIComponent(tripId);
+
+    document.getElementById("navMyBus").classList.add("active");
+
+    document.getElementById("navMyRoute").href =
+        "/driver/route-page/" + encodeURIComponent(tripId);
+
+    document.getElementById("navTripDetails").href =
+        "/driver/trip-page/" + encodeURIComponent(tripId);
+
+    document.getElementById("navUpdateStation").href =
+        "/driver/update-station-page/" + encodeURIComponent(tripId);
+
+    document.getElementById("navTripControl").href =
+        "/driver/trip-control-page/" + encodeURIComponent(tripId);
+
+    // LOAD BUS DETAILS
+
+    async function loadBusDetails() {
+
+        try {
+
+            const response = await fetch(
+                `/driver/my-bus/${encodeURIComponent(tripId)}`,
+                { credentials: "same-origin" }
+            );
+
+            const responseText = await response.text();
+
+            let result;
+
+            try {
+                result = JSON.parse(responseText);
+            } catch (parseError) {
+                console.error(
+                    "Server returned HTML instead of JSON:",
+                    responseText
+                );
+
+                throw new Error(
+                    "Server returned an invalid response. Check the Flask terminal."
+                );
+            }
+
+            if (response.status === 401) {
+                window.location.href = "/driver/login";
+                return;
+            }
+
+            if (!response.ok || result.success === false) {
+                throw new Error(
+                    result.message || "Unable to load bus details."
+                );
+            }
+
+            const bus = result.bus || result;
+
+            document.getElementById("busName").textContent =
+                bus.bus_name || bus.name || "--";
+
+            document.getElementById("busNumber").textContent =
+                bus.registration_number || bus.bus_number || "--";
+
+            document.getElementById("busType").textContent =
+                bus.bus_type || "--";
+
+            document.getElementById("busCategory").textContent =
+                bus.seating_type || bus.category || "--";
+
+            document.getElementById("busSeats").textContent =
+                bus.total_seats ?? "--";
+
+            document.getElementById("busGPS").textContent =
+                bus.has_gps === true || bus.has_gps === 1
+                    ? "Available"
+                    : bus.has_gps === false || bus.has_gps === 0
+                        ? "Not Available"
+                        : "--";
+
+            loading.hidden = true;
+            details.hidden = false;
+
+        } catch (err) {
+
+            loading.hidden = true;
+            error.hidden = false;
+            error.textContent = err.message;
+
+        }
+
+    }
+
+    // LOGOUT
+
+    document.getElementById("logoutButton")
+        .addEventListener("click", async function () {
+
+            try {
+
+                const response = await fetch("/driver/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    window.location.href = "/driver/login";
+                } else {
+                    alert(result.message || "Logout failed.");
+                }
+
+            } catch (err) {
+                alert("Unable to logout. Please try again.");
+            }
+
+        });
+
+    // INITIALIZE
+    loadBusDetails();
+
+});
+
+</script>
+
+{% endblock %}
