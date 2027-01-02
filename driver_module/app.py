@@ -740,7 +740,9 @@ def update_station(trip_id):
             SELECT
                 rs.seq,
                 s.id AS stop_id,
-                s.name AS stop_name
+                s.name AS stop_name,
+                s.lat,
+                s.lng
 
             FROM route_stops rs
 
@@ -762,32 +764,22 @@ def update_station(trip_id):
             }), 400
 
         cursor.execute("""
-            SELECT trip_id
-            FROM trip_locations
-            WHERE trip_id = %s
-        """, (trip_id,))
-
-        location = cursor.fetchone()
-
-        if not location:
-
-            return jsonify({
-                "success": False,
-                "message": "Trip location record is not initialized."
-            }), 409
-
-        cursor.execute("""
-            UPDATE trip_locations
-
-            SET current_stop_seq = %s,
-                updated_by = %s
-
-            WHERE trip_id = %s
-
+            INSERT INTO trip_locations (
+                trip_id, lat, lng, speed_kmh, traffic_status,
+                current_stop_seq, updated_by
+            )
+            VALUES (%s, %s, %s, 32, 'clear', %s, %s)
+            ON DUPLICATE KEY UPDATE
+                lat = VALUES(lat),
+                lng = VALUES(lng),
+                current_stop_seq = VALUES(current_stop_seq),
+                updated_by = VALUES(updated_by)
         """, (
+            trip_id,
+            stop["lat"],
+            stop["lng"],
             current_stop_seq,
-            session["driver_id"],
-            trip_id
+            session["driver_id"]
         ))
 
         connection.commit()
@@ -858,6 +850,24 @@ def start_trip(trip_id):
                 "success": False,
                 "message": "Trip cannot be started. Check the trip assignment and current status."
             }), 400
+
+        cursor.execute("""
+            SELECT s.lat, s.lng
+            FROM trips t
+            JOIN route_stops rs ON rs.route_id = t.route_id AND rs.seq = 1
+            JOIN stops s ON s.id = rs.stop_id
+            WHERE t.id = %s
+            LIMIT 1
+        """, (trip_id,))
+        first_stop = cursor.fetchone()
+        if first_stop:
+            cursor.execute("""
+                INSERT IGNORE INTO trip_locations (
+                    trip_id, lat, lng, speed_kmh, traffic_status,
+                    current_stop_seq, updated_by
+                )
+                VALUES (%s, %s, %s, 32, 'clear', 1, %s)
+            """, (trip_id, first_stop[0], first_stop[1], session["driver_id"]))
 
         connection.commit()
 

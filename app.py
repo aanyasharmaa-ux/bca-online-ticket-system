@@ -231,3 +231,5 @@ else:
     app.register_blueprint(qr_verify_bp)
     from payments import payments_bp
     app.register_blueprint(payments_bp)
+    from integrated_modules import register_integrated_modules
+    register_integrated_modules(app)

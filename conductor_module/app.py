@@ -226,6 +226,39 @@ def verify_transitos_pass_qr(qr_text):
         return None
 
 
+def verify_transitos_ticket_qr(qr_text):
+    """Verify a signed TransitOS booking ticket QR (ST1|B|<id>|<code>|<sig>)."""
+    try:
+        prefix, qr_type, booking_id, booking_code, signature = qr_text.split("|")
+        if prefix != "ST1" or qr_type != "B":
+            return None
+        if not booking_id.isdigit() or int(booking_id) <= 0:
+            return None
+        if not is_valid_booking_code(booking_code):
+            return None
+
+        secret = os.environ.get("QR_SECRET") or app.secret_key
+        if not secret:
+            return None
+
+        message = f"ST1|B|{booking_id}|{booking_code}".encode("utf-8")
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            message,
+            hashlib.sha256
+        ).hexdigest()[:16]
+
+        if not hmac.compare_digest(signature, expected):
+            return None
+
+        return {
+            "booking_id": int(booking_id),
+            "booking_code": booking_code
+        }
+    except (ValueError, TypeError):
+        return None
+
+
 def fetch_and_validate_pass(cursor, pass_input, today):
     """Look up a bus pass by signed QR token or pass_code and validate its status."""
     cleaned = str(pass_input or '').strip()
@@ -1551,10 +1584,16 @@ def verify_ticket_qr():
     if not qr_text:
         return error_response('No ticket QR data received.', 400)
 
-    # Accept only TransitOS ticket URLs or a direct booking code.
+    # Accept signed TransitOS ticket QR (ST1|B|...), ticket URLs, or booking codes.
     parsed_url = urlparse(qr_text)
 
-    if parsed_url.scheme:
+    if qr_text.startswith('ST1|B|'):
+        ticket_qr = verify_transitos_ticket_qr(qr_text)
+        if not ticket_qr:
+            return error_response('Invalid TransitOS ticket QR.', 400)
+        booking_code = ticket_qr['booking_code']
+
+    elif parsed_url.scheme:
         if parsed_url.scheme not in ('http', 'https'):
             return error_response('Invalid ticket QR URL.', 400)
 
